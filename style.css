@@ -621,7 +621,8 @@ body.set-open #tabs{transform:translateY(130%);opacity:0;pointer-events:none}
  color:var(--txt);font:700 17px/1 var(--font-data);text-align:center}
 .bwrow.need input{border-color:var(--amber)}
 .bwrow input:focus{border-color:var(--red);outline:none}
-.mtag{display:inline-block;margin-left:6px;padding:1px 7px;border:1px solid var(--line-2);border-radius:999px;
+/* метки журнала — как .supbadge: радиус 6 px */
+.mtag{display:inline-block;margin-left:6px;padding:1px 7px;border:1px solid var(--line-2);border-radius:6px;
  font:500 11px/1.5 var(--font-data);font-style:normal;color:var(--mut2);vertical-align:1px}
 .mtag.xt{color:var(--amber);border-color:var(--amber)}
 .mtag.sw{white-space:normal}
@@ -642,8 +643,12 @@ body.set-open #tabs{transform:translateY(130%);opacity:0;pointer-events:none}
 /* ширина по тексту, а не на всю строку: кнопки компактные и стоят слева.
    Высота 40 px — палец попадает уверенно (44 с учётом зазора), а карточка короче */
 .ex-btns{flex-wrap:nowrap;gap:6px}
-.ex-btns .copybtn{flex:0 1 auto;min-width:0;min-height:40px;margin:0;padding:0 10px;letter-spacing:.02em;
+/* компактные кнопки: 30 px в высоту, узкие отступы; радиус 6 px — как у .copybtn и .supbadge во всём приложении. Это выше минимума WCAG 2.2 AA (24 px) при зазоре 6 px;
+   44 px из Apple HIG здесь сознательно не держим — кнопки второстепенные, а экран тренировки длинный */
+.ex-btns .copybtn{flex:0 1 auto;min-width:0;height:30px;min-height:0;margin:0;padding:0 8px;
+ font-size:11px;line-height:28px;letter-spacing:0;border-radius:6px;
  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.ex-btns{margin-top:6px}
 .sg.last{border-color:var(--amber)}
 .sg.last span{color:var(--amber)}
 
