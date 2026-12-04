@@ -637,8 +637,13 @@ body.set-open #tabs{transform:translateY(130%);opacity:0;pointer-events:none}
 .swapof s{color:var(--mut2)}
 .linkbtn{min-height:44px;padding:0 6px;border:0;background:none;color:var(--amber);font:600 13px/1 var(--font-data);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .xtag{color:var(--amber);font-weight:700}
-.ex-btns .copybtn{min-height:44px}
-.chip-swap{border-style:dashed;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* кнопки под упражнением — всегда одной строкой: делят ширину поровну, текст не переносится.
+   На телефоне (360 px и уже) три кнопки раньше уходили на вторую строку и удлиняли экран */
+.ex-btns{flex-wrap:nowrap;gap:6px}
+.ex-btns .copybtn{flex:1 1 0;min-width:0;min-height:44px;margin:0;padding:0 6px;letter-spacing:.02em;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.sg.last{border-color:var(--amber)}
+.sg.last span{color:var(--amber)}
 
 .swapbox,.xform{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card2)}
 .xform{margin-top:0;border:0;padding:4px 0 0;background:none}

@@ -1,4 +1,4 @@
-/* IRON WORLD · ТРЕНИРОВКИ v65: режимы нагрузки, замена упражнения, дополнительные упражнения */
+/* IRON WORLD · ТРЕНИРОВКИ v66 (кнопки упражнения в одну строку): режимы нагрузки, замена упражнения, дополнительные упражнения */
 
 function tabs(){
  var h='';
@@ -212,7 +212,7 @@ function lastSummary(h){
  var wt=x.mode==='assist'?'пом. '+fmtKg(st.top||0)+' кг':x.mode==='bw'?(st.top?'+'+fmtKg(st.top)+' кг':'свой вес'):(st.top!==null?fmtKg(st.top)+' кг':'');
  return dt+' · '+st.cnt+'×'+(st.reps===''?'–':st.reps)+(wt?' · '+wt:'');
 }
-function renderSugg(box,query,first,exclude){
+function renderSugg(box,query,first,exclude,lastName){
  if(!box)return;
  var list=suggestNames(query,first,exclude);
  if(!list.length){
@@ -221,8 +221,9 @@ function renderSugg(box,query,first,exclude){
   return;
  }
  box.innerHTML=list.map(function(it){
-  var meta=it.src==='swap'?'заменял раньше'+(it.h?' · '+lastSummary(it.h):''):(it.h?lastSummary(it.h):'из программы');
-  return '<button type="button" class="sg" role="option" data-name="'+esc(it.name)+'"><b>'+esc(it.name)+'</b><span>'+esc(meta)+'</span></button>';
+  var isLast=lastName&&it.name===lastName;
+  var meta=(isLast?'в прошлый раз':it.src==='swap'?'заменял раньше':'')+(it.h?(isLast||it.src==='swap'?' · ':'')+lastSummary(it.h):(it.src==='swap'||isLast?'':'из программы'));
+  return '<button type="button" class="sg'+(isLast?' last':'')+'" role="option" data-name="'+esc(it.name)+'"><b>'+esc(it.name)+'</b><span>'+esc(meta)+'</span></button>';
  }).join('');
 }
 function wlExclude(skipIdx){var ex={};WL.forEach(function(it,i){if(i!==skipIdx)ex[it.key]=1;});return ex;}
@@ -235,7 +236,7 @@ function openSwap(i){
  document.querySelectorAll('.swapbox').forEach(function(b){if(b!==box)b.hidden=true;});
  box.hidden=false;
  var ob=document.querySelector('[data-swapopen="'+i+'"]');if(ob)ob.setAttribute('aria-expanded','true');
- renderSugg(document.getElementById('sw-sg-'+i),'',swapHistory(WL[i].planKey),swapExclude(i));
+ renderSugg(document.getElementById('sw-sg-'+i),'',swapHistory(WL[i].planKey),swapExclude(i),WL[i].origin==='plan'?lastSwapFor(WL[i].planKey):null);
  var inp=document.getElementById('sw-in-'+i);if(inp)inp.focus();
 }
 function closeSwap(i){
@@ -376,7 +377,7 @@ document.addEventListener('input',function(e){
  t.classList.remove('bad');
  if(t.id==='xf-name'){renderSugg(document.getElementById('xf-sg'),t.value,[],wlExclude(-1));xfModeHint();xfErr('');}
  else if(t.classList.contains('nm-in')&&t.dataset.e!==undefined){
-  var i=+t.dataset.e;renderSugg(document.getElementById('sw-sg-'+i),t.value,swapHistory(WL[i].planKey),swapExclude(i));
+  var i=+t.dataset.e;renderSugg(document.getElementById('sw-sg-'+i),t.value,swapHistory(WL[i].planKey),swapExclude(i),WL[i].origin==='plan'?lastSwapFor(WL[i].planKey):null);
   var er=document.getElementById('sw-err-'+i);if(er)er.textContent='';
  }
 });
@@ -850,15 +851,13 @@ function cardHTML(i,it,prev,dm){
   if(stt.best)prline='<div class="prline"><span>'+prText(stt.best,mode)+'</span>'+(stt.series.length>1?sparkline(stt.series.slice(-10)):'')+'</div>';
  }
  var btns='';
- if(hasAny)btns+='<button class="copybtn" onclick="copyPrev('+i+')">&lt;&lt; прошлый раз</button>';
- if(restParse(e.rest))btns+='<button class="copybtn" onclick="startRestFor('+i+')">⏱ '+esc(e.rest)+'</button>';
+ /* кнопки — одной строкой на любой ширине: короткие подписи, полный текст — в aria-label */
+ if(hasAny)btns+='<button class="copybtn" onclick="copyPrev('+i+')" aria-label="подставить прошлый раз">« прошлый</button>';
+ if(restParse(e.rest))btns+='<button class="copybtn" onclick="startRestFor('+i+')" aria-label="таймер отдыха '+esc(e.rest)+'">⏱ '+esc(e.rest)+'</button>';
  var swapUI='';
  if(it.origin!=='extra'){
-  btns+='<button class="copybtn" data-swapopen="'+i+'" aria-expanded="false" aria-controls="swapbox-'+i+'">⇄ '+(it.origin==='swap'?'другое':'заменить')+'</button>';
-  if(it.origin==='plan'){
-   var ls=lastSwapFor(it.planKey);
-   if(ls)btns+='<button class="copybtn chip-swap" data-swapquick="'+i+'" data-name="'+esc(ls)+'">⇄ как в прошлый раз: '+esc(ls)+'</button>';
-  }
+  /* прошлая замена — первой подсказкой в окне замены, а не отдельной кнопкой: так не появляется лишняя строка */
+  btns+='<button class="copybtn" data-swapopen="'+i+'" aria-expanded="false" aria-controls="swapbox-'+i+'" aria-label="'+(it.origin==='swap'?'заменить на другое':'заменить упражнение')+'">⇄ '+(it.origin==='swap'?'другое':'замена')+'</button>';
   swapUI='<div class="swapbox" id="swapbox-'+i+'" data-e="'+i+'" hidden>'
    +'<label class="xf-l" for="sw-in-'+i+'">Чем заменить «'+esc(it.origin==='swap'?it.plan.n:e.n)+'»</label>'
    +'<input type="text" class="nm-in" id="sw-in-'+i+'" data-e="'+i+'" autocomplete="off" autocapitalize="sentences" maxlength="60" placeholder="название упражнения" enterkeyhint="done">'
