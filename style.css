@@ -603,3 +603,87 @@ body.set-open #tabs{transform:translateY(130%);opacity:0;pointer-events:none}
 /* ==== v78: невидимая плашка уведомления больше не перехватывает касания (мешала нажимать PULL) ==== */
 #toast{pointer-events:none}
 .ver{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:18px 2px 0;font:500 12px/1.3 var(--font-data);color:var(--mut2)}
+
+/* ==== v82: режимы нагрузки · замена упражнения · дополнительные упражнения ====
+   Выбранное — обводкой и цветом текста, без заливки: залитой остаётся одна главная кнопка («Сохранить»),
+   а белый текст на бирюзовом акценте светлых тем не проходит контраст AA. */
+.modebox{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card2)}
+.modeseg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:3px;border:1px solid var(--field-line);border-radius:10px;background:var(--field-bg)}
+.modeseg button{min-height:44px;padding:0 4px;border:0;border-radius:8px;background:transparent;color:var(--mut);
+ font:600 13px/1.15 var(--font-data);cursor:pointer;transition:background-color .15s,color .15s,box-shadow .15s}
+.modeseg button:hover{color:var(--txt)}
+.modeseg button[aria-checked="true"]{background:var(--card);color:var(--txt);box-shadow:inset 0 0 0 1.5px var(--red)}
+.modehint{margin-top:8px;font-size:13px;line-height:1.45;color:var(--mut)}
+.modehint.warn{color:var(--amber)}
+.bwrow{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px;color:var(--mut)}
+.bwrow b{color:var(--txt)}
+.bwrow input{width:110px;min-height:44px;padding:0 10px;background:var(--field-bg);border:1px solid var(--field-line);border-radius:8px;
+ color:var(--txt);font:700 17px/1 var(--font-data);text-align:center}
+.bwrow.need input{border-color:var(--amber)}
+.bwrow input:focus{border-color:var(--red);outline:none}
+.mtag{display:inline-block;margin-left:6px;padding:1px 7px;border:1px solid var(--line-2);border-radius:999px;
+ font:500 11px/1.5 var(--font-data);font-style:normal;color:var(--mut2);vertical-align:1px}
+.mtag.xt{color:var(--amber);border-color:var(--amber)}
+.mtag.sw{white-space:normal}
+
+.ex-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.ex-head h3{flex:1;min-width:0;overflow-wrap:anywhere}
+.ex-head h3:focus{outline:none}
+.xdel{flex:none;width:44px;height:44px;margin:-8px -6px 0 0;border:1px solid transparent;border-radius:10px;background:transparent;
+ color:var(--mut2);font:600 18px/1 var(--font-data);cursor:pointer}
+.xdel:hover,.xdel:focus-visible{color:var(--bad);border-color:var(--line-2)}
+.ex.is-swap{border-style:dashed}
+.swapof{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:2px 0 4px;font-size:13px;color:var(--mut)}
+.swapof s{color:var(--mut2)}
+.linkbtn{min-height:44px;padding:0 6px;border:0;background:none;color:var(--amber);font:600 13px/1 var(--font-data);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.xtag{color:var(--amber);font-weight:700}
+.ex-btns .copybtn{min-height:44px}
+.chip-swap{border-style:dashed;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.swapbox,.xform{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card2)}
+.xform{margin-top:0;border:0;padding:4px 0 0;background:none}
+.xform h3{margin-bottom:6px}
+.xf-l{display:block;margin:10px 0 6px;font-size:13px;color:var(--mut)}
+.swapbox .xf-l{margin-top:0}
+/* 16px — иначе iOS увеличивает страницу при фокусе в поле */
+.nm-in{width:100%;min-height:48px;padding:0 12px;background:var(--field-bg);border:1px solid var(--field-line);border-radius:10px;
+ color:var(--txt);font:500 16px/1.3 var(--font-display)}
+.nm-in:focus{border-color:var(--red);outline:none;box-shadow:0 0 10px var(--red-glow-soft)}
+.nm-in::placeholder{color:var(--mut2);opacity:1}
+.bad,.srow input.bad{border-color:var(--bad)!important}
+
+.sugg{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.sugg:empty{display:none}
+.sg{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:48px;padding:8px 12px;text-align:left;
+ border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--txt);cursor:pointer;transition:border-color .15s}
+.sg b{font:600 15px/1.3 var(--font-display);overflow-wrap:anywhere}
+.sg span{font:500 12px/1.3 var(--font-data);color:var(--mut)}
+.sg:hover,.sg:focus-visible{border-color:var(--red);outline:none}
+.sg-empty{padding:8px 2px;font-size:13px;color:var(--mut)}
+
+/* каждое поле — строка «подпись слева · степпер справа»: в три колонки на 390 px поле веса сжималось */
+.xf-grid{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.xs{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.xs[hidden]{display:none}
+.xs .xf-l{margin:0;font-size:14px;color:var(--txt)}
+.xs-row{display:grid;grid-template-columns:48px 88px 48px;gap:6px;flex:none}
+.xs-b{min-height:48px;border:1px solid var(--line-2);border-radius:10px;background:var(--ghost-1);color:var(--mut2);font:700 18px/1 var(--font-data);cursor:pointer}
+.xs-b:active{border-color:var(--red);color:var(--txt)}
+.xs-in{width:100%;min-width:0;min-height:48px;padding:0 2px;background:var(--field-bg);border:1px solid var(--field-line);border-radius:10px;
+ color:var(--txt);font:700 17px/1 var(--font-data);text-align:center;-moz-appearance:textfield}
+.xs-in::-webkit-outer-spin-button,.xs-in::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.xs-in:focus{border-color:var(--red);outline:none}
+.xf-err{margin-top:8px;font-size:13px;font-weight:600;color:var(--bad)}
+.xf-err:empty{margin:0}
+.xf-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.xf-btn{min-height:48px;border:1px solid var(--line-2);border-radius:10px;background:var(--ghost-1);color:var(--mut);
+ font:700 13px/1 var(--font-data);letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.xf-btn.acc{border-color:var(--red);color:var(--txt);box-shadow:inset 0 0 0 1px var(--red)}
+.modeseg button:focus-visible,.xf-btn:focus-visible,.xs-b:focus-visible,.xdel:focus-visible,.linkbtn:focus-visible,.addx-open:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+
+.ex.addx{border-style:dashed;background:transparent}
+.addx-open{width:100%;min-height:52px;border:0;background:none;color:var(--txt);font:700 14px/1 var(--font-data);
+ letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.addx-open:disabled{color:var(--mut2);cursor:default;text-transform:none;letter-spacing:0}
+@media (max-width:340px){.xs-row{grid-template-columns:44px 72px 44px}}
+@media (prefers-reduced-motion:reduce){.modeseg button,.sg{transition:none}}

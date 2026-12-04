@@ -338,7 +338,56 @@ function nextDayId(){
  for(var i=0;i<DAYS.length;i++){if(DAYS[i].id===last.dayId)return DAYS[(i+1)%DAYS.length].id;}
  return DAYS[0].id;
 }
-function vol(s){let v=0;(s.ex||[]).forEach(e=>{(e.sets||[]).forEach(([w,r])=>{v+=(+w||0)*(+r||0)});});return v}
+/* ==== РЕЖИМЫ НАГРУЗКИ (подтягивания, брусья) ====
+   В подходе хранится то, что ввели: [число, повторы]. Смысл числа задаёт ex.mode, ex.bw — вес тела в тот день:
+     bw     — свой вес + отягощение: нагрузка = вес тела + число (пусто = без отягощения)
+     assist — гравитрон: нагрузка = вес тела − помощь (меньше помощи = прогресс)
+     stack  — блок/тренажёр: нагрузка = вес на стеке
+   Запись без mode — как раньше: число = вес снаряда. */
+const LOAD_MODES={
+ bw:    {label:'Свой вес +', short:'свой вес', ph:'+кг',    step:2.5, hint:'в поле — дополнительный груз; пусто = без отягощения'},
+ assist:{label:'Гравитрон',  short:'гравитрон',ph:'помощь', step:5,   hint:'в поле — вес помощи на стеке; меньше помощи = прогресс'},
+ stack: {label:'Блок',       short:'блок',     ph:'кг',     step:5,   hint:'в поле — вес на стеке тренажёра'}
+};
+function isLoadMode(m){return m==='bw'||m==='assist'||m==='stack'}
+/* режимы упражнения: явно из data.js (modes) или по названию */
+function exModes(e){
+ if(e&&Array.isArray(e.modes)){const m=e.modes.filter(isLoadMode);if(m.length)return m;}
+ if(e&&e.kind!=='time'&&/подтяг|брус/i.test(e.n||''))return ['bw','assist','stack'];
+ return null;
+}
+function needsBW(m){return m==='bw'||m==='assist'}
+/* подход засчитан: в «свой вес» хватает повторов; на гравитроне и блоке нужно число; без режима — как раньше */
+function setCounts(ex,set){
+ if(!Array.isArray(set))return false;
+ const m=ex&&ex.mode;
+ if(m==='assist'||m==='stack')return set[0]!=='';
+ return set[0]!==''||set[1]!=='';
+}
+/* фактическая нагрузка подхода в кг; null — посчитать нельзя (нет веса тела) */
+function effLoad(ex,set){
+ const w=(set&&set[0]!=='')?(+set[0]||0):0;
+ const m=ex&&ex.mode;
+ if(m==='bw'){const b=+ex.bw;return b>0?Math.round((b+w)*10)/10:null;}
+ if(m==='assist'){const b=+ex.bw;return b>0?Math.max(0,Math.round((b-w)*10)/10):null;}
+ return w;
+}
+/* вес тела: последний по дате замер с весом, иначе введённый вручную */
+function bodyWeight(){
+ let best=null;
+ (S.measures||[]).forEach(m=>{const v=m&&m.v?+m.v.w:0;if(v>0&&(!best||byMeas(m,best)>0))best=m;});
+ if(best)return {v:+best.v.w,src:'замер '+fmtDate(best.date)};
+ if(S.bodyweight&&+S.bodyweight.v>0)return {v:+S.bodyweight.v,src:'введён вручную'};
+ return null;
+}
+function vol(s){
+ let v=0;
+ (s.ex||[]).forEach(e=>{(e.sets||[]).forEach(set=>{
+  if(!setCounts(e,set))return;
+  v+=(effLoad(e,set)||0)*(+set[1]||0);
+ });});
+ return Math.round(v);
+}
 function fmtDate(iso){if(!iso)return'';const[p]=iso.split('T');const a=p.split('-');return a.length===3?`${a[2]}.${a[1]}.${a[0].slice(2)}`:iso}
 function fmtDateFull(iso){if(!iso)return'';const[p]=iso.split('T');const a=p.split('-');return a.length===3?`${a[2]}.${a[1]}.${a[0]}`:iso}
 /* единый формат: числа с запятой, даты дд.мм (с годом, если не текущий), тоннаж от 1000 кг - в тоннах */
@@ -406,12 +455,25 @@ function sanitizeSession(s){
  if(s.v>=2 && Array.isArray(s.ex)){
   ex = s.ex.slice(0,40).map(e=>{
    if(!e || typeof e!=='object') return null;
-   return {
+   const rec = {
     key: String(e.key||'').slice(0,80),
     name: String(e.name||'Упражнение').slice(0,120),
     note: String(e.note||'').slice(0,200),
     sets: Array.isArray(e.sets)?e.sets.slice(0,12).map(p=>[num(p&&p[0]),num(p&&p[1])]):[]
    };
+   /* режим нагрузки и вес тела — только допустимые значения */
+   if(isLoadMode(e.mode)){
+    rec.mode=e.mode;
+    const b=num(e.bw);
+    if(b!==''&&b>0&&b<400)rec.bw=b;
+   }
+   /* дополнительное упражнение или замена */
+   if(e.origin==='extra')rec.origin='extra';
+   if(e.origin==='swap'&&e.swapOf&&typeof e.swapOf==='object'&&e.swapOf.name){
+    rec.origin='swap';
+    rec.swapOf={key:String(e.swapOf.key||exKey(e.swapOf.name)).slice(0,80),name:String(e.swapOf.name).slice(0,120)};
+   }
+   return rec;
   }).filter(Boolean);
  } else if(Array.isArray(s.ex)){
   const defPack = (typeof PACKS!=='undefined' && PACKS.default)?PACKS.default:null;
@@ -824,14 +886,18 @@ async function ghDelete(owner,repo,path){
 }
 function csvEsc(v){v=(v===undefined||v===null)?'':String(v);return /[",;\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 function buildTrainCSV(){
- const rows=[['Дата','Время','День','Упражнение','Подход','Вес_кг','Повторы','Примечание']];
+ /* новые колонки — в конце: старые CSV читаются как раньше */
+ const rows=[['Дата','Время','День','Упражнение','Подход','Вес_кг','Повторы','Примечание','Режим','Вес_тела_кг','Нагрузка_кг','Тип','Вместо']];
  [...S.sessions].sort((a,b)=>a.ts-b.ts).forEach(s=>{
   const dt=new Date(s.ts);
   const ds=dt.toLocaleDateString('ru-RU'), tm=dt.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
   (s.ex||[]).forEach(ex=>{
    (ex.sets||[]).forEach((set,k)=>{
     if(set[0]===''&&set[1]==='')return;
-    rows.push([ds,tm,s.dayTitle,ex.name,k+1,set[0],set[1],ex.note||'']);
+    const m=isLoadMode(ex.mode)?ex.mode:'';
+    const L=m?effLoad(ex,set):'';
+    const org=ex.origin==='extra'?'доп.':ex.origin==='swap'?'замена':'';
+    rows.push([ds,tm,s.dayTitle,ex.name,k+1,set[0],set[1],ex.note||'',m,m&&ex.bw?ex.bw:'',L===null?'':L,org,ex.origin==='swap'&&ex.swapOf?ex.swapOf.name:'']);
    });
   });
   if(s.cardio)rows.push([ds,tm,s.dayTitle,'Кардио (заминка)','','','',s.cardio.done?(s.cardio.min!==''?s.cardio.min+' мин':'выполнено'):'пропущено']);
