@@ -639,8 +639,10 @@ body.set-open #tabs{transform:translateY(130%);opacity:0;pointer-events:none}
 .xtag{color:var(--amber);font-weight:700}
 /* кнопки под упражнением — всегда одной строкой: делят ширину поровну, текст не переносится.
    На телефоне (360 px и уже) три кнопки раньше уходили на вторую строку и удлиняли экран */
+/* ширина по тексту, а не на всю строку: кнопки компактные и стоят слева.
+   Высота 40 px — палец попадает уверенно (44 с учётом зазора), а карточка короче */
 .ex-btns{flex-wrap:nowrap;gap:6px}
-.ex-btns .copybtn{flex:1 1 0;min-width:0;min-height:44px;margin:0;padding:0 6px;letter-spacing:.02em;
+.ex-btns .copybtn{flex:0 1 auto;min-width:0;min-height:40px;margin:0;padding:0 10px;letter-spacing:.02em;
  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 .sg.last{border-color:var(--amber)}
 .sg.last span{color:var(--amber)}
