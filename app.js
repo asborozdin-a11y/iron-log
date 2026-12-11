@@ -560,7 +560,7 @@ function startApp(pid){
  const r=document.getElementById('gh-repo'); if(r)r.value=GH.repo||'iron-data';
  ghStatus();
  if(GH.token&&localStorage.getItem(PKEYC))setTimeout(function(){if(GH.token&&localStorage.getItem(PKEYC))doSync(false);},0);
- checkReminder();armReminderTimer();remStatus();
+ checkReminder();armReminderTimer();remStatus();armSaveNag();
  if(fxOK()){ensureCanvas();initParts();nextDist=performance.now()+6000;kick();}
  const hashView=(location.hash||'').replace('#','');
  runBoot(function(){
@@ -585,6 +585,7 @@ function renderProfile(){
     <div class="pf-themes"><span class="pf-lab">Эффекты:</span><button class="ob-pk ${localStorage.getItem('ironlog_fxoff')==='1'?'selected':'on'}" onclick="toggleFx()">${localStorage.getItem('ironlog_fxoff')==='1'?'✓ выкл':'вкл'}</button></div>
     <div class="pf-themes"><span class="pf-lab">Вибрация:</span><button class="ob-pk ${hapticOn()?'on':''}" onclick="toggleHaptic()">${hapticOn()?'вкл':'выкл'}</button><button class="ob-pk" onclick="cycleHapticLevel()">сила: ${HAPTIC_LV[hapticLevel()].n}</button><button class="ob-pk" onclick="hapticTest()">проверить</button></div>
     <div class="pf-themes"><span class="pf-lab">Звук отдыха:</span><button class="ob-pk ${soundOn()?'on':''}" onclick="toggleSound()">${soundOn()?'вкл':'выкл'}</button></div>
+    <div class="pf-themes"><span class="pf-lab">Не забыть сохранить:</span><button class="ob-pk ${nagOn()?'on':''}" onclick="toggleNag()">${nagOn()?'вкл':'выкл'}</button></div>
     <div class="pf-themes"><span class="pf-lab">PIN:</span><button class="ob-pk on" onclick="pinSetup()">${ME.pinHash?'сменить':'установить'}</button>${ME.pinHash?`<button class="ob-pk" onclick="pinRemove()">снять</button>`:''}</div>`
    :`<div class="mact" style="justify-content:flex-start;margin-top:10px"><button class="ghost" onclick="switchPersona('${p.id}')">Открыть профиль</button></div>`}
   </div>`).join('')+
@@ -1023,20 +1024,22 @@ function playChime(){
   return true;
  }catch(e){return false;}
 }
-/* системное уведомление; silent=true, когда сигнал уже подали сами (приложение на экране) */
-function showMeasureNotification(isTest,silent){
- const opts={
-  body:isTest?'Проверка: так выглядит напоминание о замере':'Пора сделать замер тела. Лучше утром, натощак',
-  icon:'icon-192.png',badge:'icon-192.png',tag:'ironlog-measure',renotify:true,
-  vibrate:[200,100,200],silent:!!silent,data:{url:'./#measure'}
- };
+/* показ системного уведомления: через service worker (так требует Android), запасной путь - new Notification */
+function pushNotify(opts){
  return new Promise(function(resolve){
   if(notifState()!=='granted'){resolve(false);return;}
-  /* Android Chrome не разрешает new Notification - нужен showNotification через service worker */
   const fallback=function(){try{new Notification('IRON WORLD',opts);resolve(true);}catch(e){resolve(false);}};
   if(navigator.serviceWorker&&navigator.serviceWorker.ready){
    navigator.serviceWorker.ready.then(function(reg){return reg.showNotification('IRON WORLD',opts);}).then(function(){resolve(true);}).catch(fallback);
   }else fallback();
+ });
+}
+/* уведомление о замере; silent=true, когда сигнал уже подали сами (приложение на экране) */
+function showMeasureNotification(isTest,silent){
+ return pushNotify({
+  body:isTest?'Проверка: так выглядит напоминание о замере':'Пора сделать замер тела. Лучше утром, натощак',
+  icon:'icon-192.png',badge:'icon-192.png',tag:'ironlog-measure',renotify:true,
+  vibrate:[200,100,200],silent:!!silent,data:{url:'./#measure'}
  });
 }
 function remTest(){
@@ -1124,7 +1127,11 @@ function remStatus(){
 let remModalTrap=null;
 function openRem(){
  const r=S.reminder||{};
- document.getElementById('rem-date').value=r.date||todayISO();
+ /* действующее напоминание показываем как есть; выключенное или уже прошедшее разовое - предлагаем завтра */
+ const t0=new Date();t0.setDate(t0.getDate()+1);
+ const tomorrow=t0.getFullYear()+'-'+String(t0.getMonth()+1).padStart(2,'0')+'-'+String(t0.getDate()).padStart(2,'0');
+ const keep=r.enabled&&r.date&&(r.repeat!=='none'||r.date>=todayISO());
+ document.getElementById('rem-date').value=keep?r.date:tomorrow;
  document.getElementById('rem-time').value=r.time||'08:00';
  document.getElementById('rem-repeat').value=r.repeat||'weekly';
  document.getElementById('remModal').classList.add('on');
@@ -1178,6 +1185,116 @@ function goMeasure(){
 }
 setInterval(checkReminder,30000);
 
+/* ==== «Не забыли сохранить тренировку?» ====
+   Пока в черновике есть введённые руками значения и тренировка не сохранена, через 20 минут после последней правки
+   приходит напоминание (до 3 раз). Приложение на экране - окно с кнопкой «Сохранить»; свёрнуто - системное уведомление,
+   а окно покажется, как только вы вернётесь в приложение. */
+const NAG_MS=20*60*1000, NAG_MAX=3, NAG_STALE=36*3600*1000;
+function nagOn(){try{return localStorage.getItem('ironlog_savenag')!=='0'}catch(e){return true}}
+function toggleNag(){
+ const on=nagOn();
+ try{localStorage.setItem('ironlog_savenag',on?'0':'1');}catch(e){}
+ armSaveNag();renderProfile();
+ toast('[OK] НАПОМИНАНИЕ СОХРАНИТЬ ТРЕНИРОВКУ: '+(on?'ВЫКЛЮЧЕНО':'ВКЛЮЧЕНО'));
+}
+/* самый свежий несохранённый черновик текущего профиля со сводкой того, что в нём заполнено */
+function draftInfo(){
+ if(!ME)return null;
+ const pre='ironlog_draft_'+ME.id+'_'; let best=null;
+ try{
+  for(let i=0;i<localStorage.length;i++){
+   const k=localStorage.key(i); if(!k||k.indexOf(pre)!==0)continue;
+   let d; try{d=JSON.parse(localStorage.getItem(k));}catch(e){continue;}
+   if(!d||!Array.isArray(d.ex))continue;
+   if(!d.ts){d.ts=Date.now();try{localStorage.setItem(k,JSON.stringify(d));}catch(e){}} /* старый черновик без метки времени */
+   if(!best||d.ts>best.ts)best={key:k,day:+k.slice(pre.length),ts:d.ts,nagN:d.nagN||0,nagAt:d.nagAt||0,pending:!!d.nagPending,d:d};
+  }
+ }catch(e){return null;}
+ if(!best)return null;
+ let ex=0,sets=0;
+ best.d.ex.forEach(function(e){
+  let n=0;
+  (e.sets||[]).forEach(function(p){if((p[0]!==''&&p[2]!==1)||(p[1]!==''&&p[3]!==1)||p[4]===1)n++;});
+  if(n){ex++;sets+=n;}
+ });
+ best.exCount=ex; best.setCount=sets;
+ const cd=best.d.cardio; /* кардио считаем введённым, если галочку изменили относительно значения по умолчанию или указали минуты */
+ best.cardio=!!(cd&&((cd.def!==undefined&&cd.done!==cd.def)||(cd.min!==''&&cd.min!==undefined)));
+ best.last=Math.max(best.ts,best.nagAt||0);
+ return best;
+}
+function markNag(info,patch){
+ try{const d=JSON.parse(localStorage.getItem(info.key));Object.assign(d,patch);localStorage.setItem(info.key,JSON.stringify(d));}catch(e){}
+}
+let nagTimer=null, nagInfo=null, nagTrap=null;
+/* ставит (или снимает) таймер на ближайшее напоминание; вызывается при каждой правке черновика, старте и сохранении */
+function armSaveNag(){
+ clearTimeout(nagTimer); nagTimer=null;
+ if(!nagOn())return;
+ const info=draftInfo(); if(!info)return;
+ if(info.nagN>=NAG_MAX&&!info.pending)return;
+ if(Date.now()-info.ts>NAG_STALE&&!info.pending)return;
+ const delay=Math.max(1500,info.last+NAG_MS-Date.now());
+ nagTimer=setTimeout(checkSaveNag,Math.min(delay,2147000000));
+}
+function checkSaveNag(){
+ if(!nagOn())return;
+ const info=draftInfo(); if(!info)return;
+ if(info.pending&&!document.hidden){showSaveNag(info);return;} /* напоминание пришло, пока приложение было свёрнуто */
+ const now=Date.now();
+ if(info.nagN>=NAG_MAX||now-info.ts>NAG_STALE)return;
+ if(now<info.last+NAG_MS){armSaveNag();return;}
+ markNag(info,{nagN:info.nagN+1,nagAt:now,nagPending:!!document.hidden});
+ if(document.hidden)showSaveNotification(info,false); else showSaveNag(info);
+ armSaveNag();
+}
+function saveNagSummary(info){
+ const dd=(typeof DAYS!=='undefined')?DAYS.find(function(x){return x.id===info.day;}):null;
+ const parts=[];
+ if(info.exCount)parts.push('упражнений: '+info.exCount+', подходов: '+info.setCount);
+ if(info.cardio)parts.push('кардио');
+ return (dd?dayLabel(dd.t):'день '+info.day)+' · '+(parts.join(' + ')||'есть введённые данные');
+}
+function showSaveNotification(info,silent){
+ return pushNotify({
+  body:'Не забыли сохранить тренировку? '+saveNagSummary(info)+'. Откройте приложение и нажмите «Сохранить».',
+  icon:'icon-192.png',badge:'icon-192.png',tag:'ironlog-save',renotify:true,
+  vibrate:[200,100,200],silent:!!silent,data:{url:'./#train'}
+ });
+}
+function showSaveNag(info){
+ nagInfo=info;
+ const t=document.getElementById('sn-text'); if(t)t.textContent=saveNagSummary(info);
+ markNag(info,{nagPending:false});
+ const m=document.getElementById('saveNag'); if(!m)return;
+ m.classList.add('on');
+ if(nagTrap){try{nagTrap();}catch(e){}}
+ nagTrap=trapFocus(m,saveNagLater);
+ haptic([60,40,60]);
+}
+function closeNag(){
+ const m=document.getElementById('saveNag'); if(m)m.classList.remove('on');
+ if(nagTrap){try{nagTrap();}catch(e){} nagTrap=null;}
+}
+function saveNagLater(){
+ const info=nagInfo||draftInfo();
+ closeNag();
+ if(info)markNag(info,{nagAt:Date.now(),nagPending:false});
+ toast('[Z] НАПОМНЮ ЧЕРЕЗ 20 МИНУТ');
+ armSaveNag();
+}
+/* «Сохранить»: открываем тот день, где лежит черновик, и записываем тренировку тем же кодом, что и кнопка внизу экрана */
+function saveNagGo(){
+ const info=nagInfo||draftInfo();
+ closeNag();
+ if(!info)return;
+ cur=info.day;
+ showView('train',null,{nofx:true});
+ setTimeout(function(){save();},120);
+}
+document.addEventListener('visibilitychange',function(){if(!document.hidden)checkSaveNag();});
+/* ==== конец: напоминание о несохранённой тренировке ==== */
+
 /* ==== SW + баннер ==== */
 function registerSW(){
  if(!('serviceWorker' in navigator)) return;
@@ -1189,6 +1306,11 @@ function registerSW(){
    b.setAttribute('role','alert');
    b.innerHTML = '<span>Доступно обновление</span><button id="update-apply">Обновить</button>';
    document.body.appendChild(b);
+   /* новая версия уже скачана и лежит в кеше с самым большим номером ironlog-vNN */
+   if(window.caches)caches.keys().then(function(ks){
+    const v=ks.filter(function(k){return /^ironlog-v\d+$/.test(k);}).map(function(k){return +k.slice(9);}).sort(function(x,y){return y-x;})[0];
+    const sp=b.querySelector('span'); if(v&&sp)sp.textContent='Доступно обновление v'+v;
+   }).catch(function(){});
    document.getElementById('update-apply').onclick = () => {
     if(reg.waiting) reg.waiting.postMessage({type:'SKIP_WAITING'});
    };

@@ -25,18 +25,34 @@ function saveDraft(){
     var w=document.querySelector('input[data-e="'+i+'"][data-s="'+k+'"][data-f="w"]');
     var r=document.querySelector('input[data-e="'+i+'"][data-s="'+k+'"][data-f="r"]');
     /* 3-й/4-й элементы: поле унаследовано от прошлой тренировки и не правилось руками */
-    row.push([w?w.value:'', r?r.value:'', w&&w.dataset.inherited==='true'?1:0, r&&r.dataset.inherited==='true'?1:0]);
+    var okb=document.querySelector('.set-ok[data-e="'+i+'"][data-s="'+k+'"]');
+    /* 5-й элемент: подход отмечен галочкой */
+    row.push([w?w.value:'', r?r.value:'', w&&w.dataset.inherited==='true'?1:0, r&&r.dataset.inherited==='true'?1:0, okb&&okb.classList.contains('on')?1:0]);
    }
    data.push({key:exKey(d.ex[i].n), sets:row});
   }
   var ckDone=document.getElementById('ck-done'), ckMin=document.getElementById('ck-min');
   /* руками ничего не менялось (только подставлены прошлые значения) - черновика нет */
   var touched=false;
-  for(var q2=0;q2<data.length&&!touched;q2++){for(var k2=0;k2<data[q2].sets.length;k2++){var sp=data[q2].sets[k2];if((sp[0]!==''&&sp[2]!==1)||(sp[1]!==''&&sp[3]!==1)){touched=true;break;}}}
+  for(var q2=0;q2<data.length&&!touched;q2++){for(var k2=0;k2<data[q2].sets.length;k2++){var sp=data[q2].sets[k2];if((sp[0]!==''&&sp[2]!==1)||(sp[1]!==''&&sp[3]!==1)||sp[4]===1){touched=true;break;}}}
   if(ckDone&&ckDone.checked!==(ckDone.dataset.def==='1'))touched=true;
   if(ckMin&&ckMin.value!=='')touched=true;
-  if(!touched){localStorage.removeItem(DRAFT_KEY());return;}
-  localStorage.setItem(DRAFT_KEY(),JSON.stringify({ex:data, cardio:{done:ckDone?ckDone.checked:false, min:ckMin?ckMin.value:''}}));
+  if(!touched){localStorage.removeItem(DRAFT_KEY());if(typeof armSaveNag==='function')armSaveNag();return;}
+  /* ts - момент последней правки: от него считается напоминание «не забыли сохранить»;
+     def - значение галочки кардио по умолчанию (подставлено из прошлой тренировки), чтобы отличать его от вашего нажатия */
+  var payload={ex:data, day:cur, ts:Date.now(), cardio:{done:ckDone?ckDone.checked:false, min:ckMin?ckMin.value:'', def:ckDone?ckDone.dataset.def==='1':false}};
+  try{
+   var prev=JSON.parse(localStorage.getItem(DRAFT_KEY())||'null');
+   /* содержимое не менялось (сохранение при выходе из приложения): не сбрасываем метку времени и счётчик напоминаний */
+   if(prev&&JSON.stringify(prev.ex)===JSON.stringify(payload.ex)&&JSON.stringify(prev.cardio)===JSON.stringify(payload.cardio)){
+    if(prev.ts)payload.ts=prev.ts;
+    if(prev.nagN)payload.nagN=prev.nagN;
+    if(prev.nagAt)payload.nagAt=prev.nagAt;
+    if(prev.nagPending)payload.nagPending=prev.nagPending;
+   }
+  }catch(e){}
+  localStorage.setItem(DRAFT_KEY(),JSON.stringify(payload));
+  if(typeof armSaveNag==='function')armSaveNag();
  }catch(e){}
 }
 var saveDraftDebounced = debounce(saveDraft, 400);
@@ -63,6 +79,7 @@ function restoreDraft(){
     var r=document.querySelector('input[data-e="'+idx+'"][data-s="'+k+'"][data-f="r"]');
     if(w&&pair[0]!==''){w.value=pair[0];w.dataset.inherited=pair[2]===1?'true':'false';if(pair[2]!==1)any=true;}
     if(r&&pair[1]!==''){r.value=pair[1];r.dataset.inherited=pair[3]===1?'true':'false';if(pair[3]!==1)any=true;}
+    if(pair[4]===1){var okr=document.querySelector('.set-ok[data-e="'+idx+'"][data-s="'+k+'"]');if(okr){okr.classList.add('on');any=true;}}
    }
   }
   if(data.cardio&&typeof data.cardio==='object'){
@@ -73,7 +90,7 @@ function restoreDraft(){
   return any;
  }catch(e){return false}
 }
-function dropDraft(){if(!ME)return;try{localStorage.removeItem(DRAFT_KEY());}catch(e){}}
+function dropDraft(){if(!ME)return;try{localStorage.removeItem(DRAFT_KEY());}catch(e){} if(typeof armSaveNag==='function')armSaveNag();}
 function draftPlate(){
  var old=document.getElementById('draftplate'); if(old)old.remove();
  var d=document.createElement('div');d.id='draftplate';
@@ -182,10 +199,31 @@ document.addEventListener('keydown',function(e){
  if(e.key!=='Enter')return;
  var t=e.target;
  if(!t||!t.closest||!t.closest('#workout')||t.tagName!=='INPUT')return;
+ var box=t.closest('.srow.expanded');
+ if(box){
+  e.preventDefault();
+  /* «Далее»: вес -> повторы этого же подхода; повторы -> следующий подход (или первый подход следующего упражнения) */
+  if(t.dataset.f==='w'){var rr=box.querySelector('input[data-f="r"]');if(rr){focusSel(rr);return;}}
+  goNextSet(box);return;
+ }
  var all=[].slice.call(document.querySelectorAll('#workout input'));
  var idx=all.indexOf(t);
  if(idx>=0&&idx<all.length-1){e.preventDefault();all[idx+1].focus();}
 });
+function focusSel(inp){try{inp.focus();if(inp.select)inp.select();}catch(err){}}
+function goNextSet(box){
+ var e=+box.dataset.e,k=+box.dataset.s;
+ var d=null;for(var q=0;q<DAYS.length;q++){if(DAYS[q].id===cur)d=DAYS[q];}
+ if(!d||!d.ex[e])return;
+ var ne=e,nk=k+1;
+ if(nk>=d.ex[e].s){ne=e+1;nk=0;}
+ setSetOpen(box,false);
+ if(ne>=d.ex.length){if(document.activeElement)document.activeElement.blur();return;} /* последний подход последнего упражнения */
+ var nb=document.querySelector('.srow.expanded[data-e="'+ne+'"][data-s="'+nk+'"]');
+ if(!nb)return;
+ setSetOpen(nb,true);
+ setTimeout(function(){var f=nb.querySelector('input[data-f="w"]')||nb.querySelector('input[data-f="r"]');if(f)focusSel(f);},80);
+}
 /* ✓ = подход выполнен: старт таймера отдыха */
 document.addEventListener('click',function(e){
  var b=e.target&&e.target.closest?e.target.closest('.set-ok'):null;
@@ -194,11 +232,12 @@ document.addEventListener('click',function(e){
  var d=null;for(var q=0;q<DAYS.length;q++){if(DAYS[q].id===cur)d=DAYS[q];}
  var ex=d&&d.ex&&d.ex[i]; if(!ex)return;
  var sec=restParse(ex.rest);
- if(!sec){toast('[!] ДЛЯ ЭТОГО УПРАЖНЕНИЯ ОТДЫХ НЕ ЗАДАН');return;}
- startRest(sec,ex.n);
+ /* подход отмечается всегда; таймер отдыха запускается, только если для упражнения задана пауза */
  b.classList.add('on');
  b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop');
  haptic(40);
+ if(sec)startRest(sec,ex.n);
+ saveDraftDebounced();
 });
 
 /* ==== ТАЙМЕР ОТДЫХА (нижняя панель) ==== */
@@ -542,6 +581,7 @@ function save(){
 }
 function clearInputs(){
  document.querySelectorAll('#workout input').forEach(function(i){if(i.type==='checkbox')i.checked=false;else{i.value='';if(i.dataset)i.dataset.inherited='false';}});
+ document.querySelectorAll('.set-ok.on').forEach(function(b){b.classList.remove('on');});
  dropDraft();
  var plate=document.getElementById('draftplate');if(plate)plate.remove();
  refreshAllCompacts();
