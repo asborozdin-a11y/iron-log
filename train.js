@@ -1,4 +1,4 @@
-/* IRON WORLD · ТРЕНИРОВКИ v62: компактный подход, таймер-панель, типы упражнений */
+/* IRON WORLD · ТРЕНИРОВКИ v66 (кнопки упражнения в одну строку): режимы нагрузки, замена упражнения, дополнительные упражнения */
 
 function tabs(){
  var h='';
@@ -8,20 +8,423 @@ function tabs(){
  }
  document.getElementById('tabs').innerHTML=h;
 }
-function setDay(id){cur=id;renderTrain()}
+/* сначала дописываем черновик текущего дня, иначе отложенная запись уйдёт в черновик нового */
+function setDay(id){if(typeof saveDraftDebounced!=='undefined'&&saveDraftDebounced.flush)saveDraftDebounced.flush();cur=id;renderTrain()}
+function curDayDef(){for(var q=0;q<DAYS.length;q++){if(DAYS[q].id===cur)return DAYS[q];}return null}
+function fmtKg(v){return String(Math.round(v*10)/10).replace('.',',')}
+
+/* ==== РЕЖИМ НАГРУЗКИ: выбор, история ==== */
+var exModeSel={};                     /* выбор в текущем сеансе: ключ упражнения → режим */
+/* старые записи без mode считаем «блоком»: там вводили вес на стеке */
+function recMode(rec){return isLoadMode(rec&&rec.mode)?rec.mode:'stack'}
+function draftModes(){
+ var out={};
+ var d=readDraft();
+ if(d&&Array.isArray(d.ex))d.ex.forEach(function(x){if(x&&x.key&&isLoadMode(x.mode))out[x.key]=x.mode;});
+ return out;
+}
+/* последняя запись упражнения (по ключу) в нужном режиме — из любого дня */
+function lastRecFor(key,mode){
+ var best=null,bestTs=-1;
+ for(var n=0;n<S.sessions.length;n++){
+  var s=S.sessions[n];if(!s||!s.ex||s.ts<=bestTs)continue;
+  for(var i=0;i<s.ex.length;i++){
+   var x=s.ex[i];
+   if(x.key!==key)continue;
+   if(mode&&recMode(x)!==mode)continue;
+   if(!(x.sets||[]).some(function(st){return setCounts(x,st);}))continue;
+   best=x;bestTs=s.ts;break;
+  }
+ }
+ return best;
+}
+/* какой режим показать: выбранный сейчас → из черновика → последний использованный → первый */
+function modeFor(e,dm){
+ var modes=exModes(e);if(!modes)return null;
+ var key=exKey(e.n);
+ if(modes.indexOf(exModeSel[key])>=0)return exModeSel[key];
+ if(dm&&modes.indexOf(dm[key])>=0)return dm[key];
+ var last=lastRecFor(key,null);
+ if(last&&isLoadMode(last.mode)&&modes.indexOf(last.mode)>=0)return last.mode;
+ return modes[0];
+}
+function cardMode(i){var c=document.querySelector('#workout .ex[data-e="'+i+'"]');return c&&isLoadMode(c.dataset.mode)?c.dataset.mode:null}
+function modeBox(i,e,m){
+ var modes=exModes(e);if(!modes||!m)return '';
+ var seg='<div class="modeseg" role="radiogroup" aria-label="Режим нагрузки">';
+ for(var j=0;j<modes.length;j++){
+  var on=modes[j]===m;
+  seg+='<button type="button" role="radio" aria-checked="'+on+'" tabindex="'+(on?0:-1)+'" data-e="'+i+'" data-m="'+modes[j]+'">'+LOAD_MODES[modes[j]].label+'</button>';
+ }
+ seg+='</div>';
+ var hint='<div class="modehint">'+LOAD_MODES[m].hint+'</div>';
+ var bwRow='';
+ if(needsBW(m)){
+  var bwv=bodyWeight();
+  if(bwv&&bwv.src.indexOf('замер')===0){
+   bwRow='<div class="bwrow">вес тела <b>'+fmtKg(bwv.v)+' кг</b> · '+esc(bwv.src)+'</div>';
+  }else{
+   /* замеров с весом нет: один раз спрашиваем вес тела, без него нагрузку не посчитать */
+   bwRow='<label class="bwrow'+(bwv?'':' need')+'">вес тела, кг'
+    +'<input type="number" class="bw-in" inputmode="decimal" min="30" max="300" step="0.1" value="'+(bwv?bwv.v:'')+'" aria-label="Вес тела, кг"></label>'
+    +(bwv?'':'<div class="modehint warn">Без веса тела нагрузку не посчитать. Или сделай замер с весом — он подставится сам.</div>');
+  }
+ }
+ return '<div class="modebox">'+seg+hint+bwRow+'</div>';
+}
+function setExMode(i,m){
+ var e=WL[i]&&WL[i].def;if(!e)return;
+ var modes=exModes(e);if(!modes||modes.indexOf(m)<0)return;
+ if(cardMode(i)===m)return;
+ var key=WL[i].key;
+ saveDraft();
+ /* числа этого упражнения в другом режиме значат другое — сбрасываем вес, повторы оставляем */
+ var raw=readDraft();
+ if(raw&&Array.isArray(raw.ex)){
+  raw.ex.forEach(function(x){if(x&&x.key===key){x.mode=m;(x.sets||[]).forEach(function(p){if(Array.isArray(p)){p[0]='';p[2]=0;}});}});
+  writeDraft(raw);
+ }
+ exModeSel[key]=m;
+ var y=scrollY;renderTrain({quiet:true});scrollTo(0,y);
+ var btn=document.querySelector('.modeseg button[data-e="'+i+'"][data-m="'+m+'"]');
+ if(btn)btn.focus({preventScroll:true});
+}
+document.addEventListener('click',function(e){
+ var b=e.target&&e.target.closest?e.target.closest('.modeseg button'):null;
+ if(!b)return;
+ setExMode(+b.dataset.e,b.dataset.m);haptic(25);
+});
+/* ←/→ внутри переключателя, как у нативной radiogroup */
+document.addEventListener('keydown',function(e){
+ var b=e.target&&e.target.closest?e.target.closest('.modeseg button'):null;
+ if(!b||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;
+ var all=[].slice.call(b.parentNode.querySelectorAll('button'));
+ var n=all.indexOf(b)+(e.key==='ArrowRight'?1:-1);
+ if(n<0||n>=all.length)return;
+ e.preventDefault();setExMode(+all[n].dataset.e,all[n].dataset.m);
+});
+document.addEventListener('change',function(e){
+ var t=e.target;
+ if(!t||!t.classList||!t.classList.contains('bw-in'))return;
+ var v=parseFloat(String(t.value).replace(',','.'));
+ if(!(v>=30&&v<=300)){toast('[!] ВЕС ТЕЛА: ОТ 30 ДО 300 КГ');t.focus();return;}
+ S.bodyweight={v:Math.round(v*10)/10,ts:Date.now()};
+ if(!saveS())return;
+ saveDraft();
+ var y=scrollY;renderTrain({quiet:true});scrollTo(0,y);
+ toast('ВЕС ТЕЛА СОХРАНЁН');
+});
+
+/* ==== СОСТАВ ТРЕНИРОВКИ: план + замены + дополнительные ====
+   WL — то, что сейчас на экране; индекс карточки (data-e) = индекс в WL.
+   Замены и дополнительные живут в черновике, пока тренировка не сохранена. */
+var WL=[];
+var EXTRA_REST='90 сек', EXTRA_MAX=10;
+function cleanName(s){return String(s||'').replace(/\s+/g,' ').trim().slice(0,60)}
+function normName(s){return String(s||'').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim()}
+function readDraft(){try{var d=JSON.parse(localStorage.getItem(DRAFT_KEY())||'null');return d&&typeof d==='object'?d:null;}catch(e){return null}}
+function writeDraft(d){try{localStorage.setItem(DRAFT_KEY(),JSON.stringify(d));return true;}catch(e){toast('[!] НЕ ХВАТАЕТ МЕСТА ДЛЯ ЧЕРНОВИКА');return false;}}
+function buildWL(d,draft){
+ var swaps=(draft&&draft.swaps&&typeof draft.swaps==='object')?draft.swaps:{};
+ var extras=(draft&&Array.isArray(draft.extras))?draft.extras:[];
+ var out=[], used={};
+ d.ex.forEach(function(e){
+  var pk=exKey(e.n);
+  var sw=typeof swaps[pk]==='string'?cleanName(swaps[pk]):'';
+  if(sw&&exKey(sw)!==pk){
+   /* схема подходов, отдых и суперсет — из плана: заменили снаряд, а не тренировку */
+   var kind=exModes({n:sw})?'bodyweight':(e.kind||'weight');
+   out.push({origin:'swap',def:{n:sw,s:e.s,r:e.r,rest:e.rest,note:'',sup:e.sup,kind:kind},plan:e,planKey:pk,key:exKey(sw)});
+   used[exKey(sw)]=1;
+  }else{out.push({origin:'plan',def:e,planKey:pk,key:pk});used[pk]=1;}
+ });
+ extras.forEach(function(x){
+  if(out.length-d.ex.length>=EXTRA_MAX)return;
+  var nm=cleanName(x&&x.name);if(nm.length<2)return;
+  var k=exKey(nm);if(used[k])return;used[k]=1;
+  var s=Math.min(10,Math.max(1,parseInt(x.s,10)||3));
+  var r=Math.min(100,Math.max(1,parseInt(x.r,10)||10));
+  out.push({origin:'extra',def:{n:nm,s:s,r:String(r),rest:EXTRA_REST,note:'',kind:exModes({n:nm})?'bodyweight':'weight'},key:k});
+ });
+ return out;
+}
+/* что делали вместо этого упражнения плана в прошлый раз; null — делали по плану */
+function lastSwapFor(planKey){
+ var list=S.sessions.slice().sort(function(a,b){return b.ts-a.ts;});
+ for(var n=0;n<list.length;n++){
+  var exs=list[n].ex||[];
+  for(var i=0;i<exs.length;i++){
+   var x=exs[i];
+   if(x.origin==='swap'&&x.swapOf&&x.swapOf.key===planKey)return x.name;
+   if(x.key===planKey&&x.origin!=='swap'&&(x.sets||[]).some(function(st){return setCounts(x,st);}))return null;
+  }
+ }
+ return null;
+}
+function swapHistory(planKey){
+ var seen={},out=[];
+ S.sessions.slice().sort(function(a,b){return b.ts-a.ts;}).forEach(function(s){
+  (s.ex||[]).forEach(function(x){if(x.origin==='swap'&&x.swapOf&&x.swapOf.key===planKey&&!seen[x.key]){seen[x.key]=1;out.push(x.name);}});
+ });
+ return out;
+}
+
+/* ==== ПОДСКАЗКИ НАЗВАНИЙ ==== */
+function historyIndex(){
+ var idx={};
+ S.sessions.forEach(function(s){(s.ex||[]).forEach(function(x){
+  if(!x||!x.key||!x.name||!(x.sets||[]).some(function(st){return setCounts(x,st);}))return;
+  var o=idx[x.key];if(!o||s.ts>o.ts)idx[x.key]={name:x.name,ts:s.ts,rec:x};
+ });});
+ return idx;
+}
+/* порядок: заменял раньше → делал недавно → упражнения программ (только при вводе).
+   Каждое слово запроса — начало слова названия: «жим» найдёт «Жим ногами», но не «Отжимания» */
+function suggestNames(query,first,exclude){
+ var q=normName(query), words=q?q.split(' '):[];
+ var hist=historyIndex(), seen={}, out=[];
+ function push(name,src){
+  var k=exKey(name);if(seen[k]||exclude[k])return;
+  var parts=normName(name).split(/[^a-zа-я0-9]+/).filter(Boolean);
+  for(var w=0;w<words.length;w++){
+   var hit=false;for(var pi=0;pi<parts.length;pi++){if(parts[pi].indexOf(words[w])===0){hit=true;break;}}
+   if(!hit)return;
+  }
+  seen[k]=1;out.push({name:name,key:k,h:hist[k]||null,src:src});
+ }
+ (first||[]).forEach(function(n){push(n,'swap');});
+ Object.keys(hist).map(function(k){return hist[k];}).sort(function(a,b){return b.ts-a.ts;}).forEach(function(h){push(h.name,'hist');});
+ if(q&&typeof PACKS!=='undefined'){
+  Object.keys(PACKS).forEach(function(pk){(PACKS[pk].DAYS||[]).forEach(function(d){(d.ex||[]).forEach(function(e){push(e.n,'plan');});});});
+ }
+ return out.slice(0,6);
+}
+/* «28.11 · 3×12 · 30 кг» — что было в прошлый раз */
+function lastStats(x){
+ var cnt=0,reps='',top=null;
+ (x.sets||[]).forEach(function(st){if(!setCounts(x,st))return;cnt++;if(reps==='')reps=st[1];if(st[0]==='')return;var w=+st[0];if(top===null||(x.mode==='assist'?w<top:w>top))top=w;});
+ return {cnt:cnt,reps:reps,top:top};
+}
+function lastSummary(h){
+ if(!h)return '';
+ var x=h.rec, st=lastStats(x);
+ var dt=new Date(h.ts).toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'});
+ var wt=x.mode==='assist'?'пом. '+fmtKg(st.top||0)+' кг':x.mode==='bw'?(st.top?'+'+fmtKg(st.top)+' кг':'свой вес'):(st.top!==null?fmtKg(st.top)+' кг':'');
+ return dt+' · '+st.cnt+'×'+(st.reps===''?'–':st.reps)+(wt?' · '+wt:'');
+}
+function renderSugg(box,query,first,exclude,lastName){
+ if(!box)return;
+ var list=suggestNames(query,first,exclude);
+ if(!list.length){
+  var q=cleanName(query);
+  box.innerHTML=q.length>=2?'<div class="sg-empty">Новое упражнение: «'+esc(q)+'»</div>':'';
+  return;
+ }
+ box.innerHTML=list.map(function(it){
+  var isLast=lastName&&it.name===lastName;
+  var meta=(isLast?'в прошлый раз':it.src==='swap'?'заменял раньше':'')+(it.h?(isLast||it.src==='swap'?' · ':'')+lastSummary(it.h):(it.src==='swap'||isLast?'':'из программы'));
+  return '<button type="button" class="sg'+(isLast?' last':'')+'" role="option" data-name="'+esc(it.name)+'"><b>'+esc(it.name)+'</b><span>'+esc(meta)+'</span></button>';
+ }).join('');
+}
+function wlExclude(skipIdx){var ex={};WL.forEach(function(it,i){if(i!==skipIdx)ex[it.key]=1;});return ex;}
+/* в подсказках замены нет того, что уже в тренировке, и самого заменяемого (для него — «↺ вернуть») */
+function swapExclude(i){var ex=wlExclude(-1);if(WL[i]&&WL[i].planKey)ex[WL[i].planKey]=1;return ex;}
+
+/* ==== ЗАМЕНА УПРАЖНЕНИЯ (только на эту тренировку) ==== */
+function openSwap(i){
+ var box=document.getElementById('swapbox-'+i);if(!box)return;
+ document.querySelectorAll('.swapbox').forEach(function(b){if(b!==box)b.hidden=true;});
+ box.hidden=false;
+ var ob=document.querySelector('[data-swapopen="'+i+'"]');if(ob)ob.setAttribute('aria-expanded','true');
+ renderSugg(document.getElementById('sw-sg-'+i),'',swapHistory(WL[i].planKey),swapExclude(i),WL[i].origin==='plan'?lastSwapFor(WL[i].planKey):null);
+ var inp=document.getElementById('sw-in-'+i);if(inp)inp.focus();
+}
+function closeSwap(i){
+ var b=document.getElementById('swapbox-'+i);if(b)b.hidden=true;
+ var ob=document.querySelector('[data-swapopen="'+i+'"]');if(ob){ob.setAttribute('aria-expanded','false');ob.focus();}
+}
+function applySwap(i,name){
+ var it=WL[i];if(!it||it.origin==='extra')return;
+ var nm=cleanName(name);
+ var err=document.getElementById('sw-err-'+i);
+ if(nm.length<2){if(err)err.textContent='Впиши название упражнения';return;}
+ var k=exKey(nm);
+ if(k!==it.planKey&&wlExclude(i)[k]){if(err)err.textContent='Это упражнение уже есть в тренировке';return;}
+ saveDraft();
+ var dr=readDraft()||{ex:[]};
+ if(!dr.swaps||typeof dr.swaps!=='object')dr.swaps={};
+ /* числа в черновике привязаны к упражнению: в новую карточку не переносятся, при «вернуть» восстановятся */
+ if(k===it.planKey)delete dr.swaps[it.planKey]; else dr.swaps[it.planKey]=nm;
+ if(!writeDraft(dr))return;
+ var y=scrollY;renderTrain({quiet:true});scrollTo(0,y);
+ haptic(25);
+ toast(k===it.planKey?'ВОЗВРАЩЕНО ПО ПЛАНУ':'ЗАМЕНЕНО: '+nm.toUpperCase());
+ var h=document.querySelector('#workout .ex[data-e="'+i+'"] h3');if(h){h.setAttribute('tabindex','-1');h.focus({preventScroll:true});}
+}
+function unswap(i){var it=WL[i];if(it&&it.origin==='swap')applySwap(i,it.plan.n);}
+
+/* ==== ДОПОЛНИТЕЛЬНЫЕ УПРАЖНЕНИЯ ==== */
+function xfVal(id){var el=document.getElementById(id);return el?el.value:''}
+function xfErr(msg,focusId){
+ var e=document.getElementById('xf-err');if(e)e.textContent=msg||'';
+ if(focusId){var f=document.getElementById(focusId);if(f){f.focus();f.classList.add('bad');}}
+}
+function xfModeHint(){
+ var nm=cleanName(xfVal('xf-name'));
+ var modes=nm?exModes({n:nm}):null;
+ var wrap=document.getElementById('xf-wwrap'), hint=document.getElementById('xf-hint');
+ if(wrap)wrap.hidden=!!modes;
+ if(hint)hint.textContent=modes?'Вес для этого упражнения задаётся в карточке: свой вес + / гравитрон / блок.':'';
+}
+function openExtra(){
+ var f=document.getElementById('xform'),b=document.querySelector('[data-xopen]');if(!f)return;
+ f.hidden=false;if(b){b.setAttribute('aria-expanded','true');b.hidden=true;}
+ xfErr('');
+ renderSugg(document.getElementById('xf-sg'),'',[],wlExclude(-1));
+ var n=document.getElementById('xf-name');if(n)n.focus();
+}
+function closeExtra(){
+ var f=document.getElementById('xform'),b=document.querySelector('[data-xopen]');if(!f)return;
+ f.hidden=true;if(b){b.setAttribute('aria-expanded','false');b.hidden=false;b.focus();}
+}
+/* выбрал из подсказок то, что уже делал, — подставляем подходы, повторы и вес прошлого раза */
+function prefillExtra(name){
+ var n=document.getElementById('xf-name');if(n){n.value=name;n.classList.remove('bad');}
+ var h=historyIndex()[exKey(name)];
+ if(h){
+  var st=lastStats(h.rec);
+  if(st.cnt)document.getElementById('xf-s').value=Math.min(10,st.cnt);
+  if(st.reps!=='')document.getElementById('xf-r').value=st.reps;
+  if(st.top!==null&&!isLoadMode(h.rec.mode))document.getElementById('xf-w').value=st.top;
+ }
+ xfModeHint();
+ document.getElementById('xf-sg').innerHTML='';
+ xfErr('');
+}
+function addExtra(){
+ var nm=cleanName(xfVal('xf-name'));
+ var s=parseInt(xfVal('xf-s'),10), r=parseInt(xfVal('xf-r'),10);
+ var wRaw=String(xfVal('xf-w')).replace(',','.'), w=wRaw===''?'':+wRaw;
+ var modes=exModes({n:nm});
+ if(nm.length<2)return xfErr('Впиши название упражнения','xf-name');
+ if(wlExclude(-1)[exKey(nm)])return xfErr('Это упражнение уже есть в тренировке','xf-name');
+ if(WL.filter(function(it){return it.origin==='extra';}).length>=EXTRA_MAX)return xfErr('Не больше '+EXTRA_MAX+' дополнительных упражнений');
+ if(!(s>=1&&s<=10))return xfErr('Подходов: от 1 до 10','xf-s');
+ if(!(r>=1&&r<=100))return xfErr('Повторов: от 1 до 100','xf-r');
+ if(!modes){
+  if(w==='')return xfErr('Укажи вес (0 — если без веса)','xf-w');
+  if(!(w>=0&&w<=500))return xfErr('Вес: от 0 до 500 кг','xf-w');
+ }
+ saveDraft();
+ var dr=readDraft()||{ex:[]};
+ if(!Array.isArray(dr.extras))dr.extras=[];
+ if(!Array.isArray(dr.ex))dr.ex=[];
+ dr.extras.push({name:nm,s:s,r:r});
+ var sets=[];for(var k=0;k<s;k++)sets.push([modes?'':String(w),String(r),0,0]);
+ dr.ex=dr.ex.filter(function(x){return x&&x.key!==exKey(nm);});
+ dr.ex.push({key:exKey(nm),sets:sets});
+ if(!writeDraft(dr))return;
+ renderTrain({quiet:true});
+ var idx=-1;WL.forEach(function(it,i){if(it.key===exKey(nm))idx=i;});
+ var card=document.querySelector('#workout .ex[data-e="'+idx+'"]');
+ if(card){card.scrollIntoView({block:'center',behavior:fxOK()?'smooth':'auto'});var h=card.querySelector('h3');if(h){h.setAttribute('tabindex','-1');h.focus({preventScroll:true});}}
+ haptic(25);
+ toast('ДОБАВЛЕНО: '+nm.toUpperCase());
+}
+function removeExtra(i){
+ var it=WL[i];if(!it||it.origin!=='extra')return;
+ var typed=[].slice.call(document.querySelectorAll('#workout input[data-e="'+i+'"][data-f]')).some(function(inp){return inp.value!=='';});
+ if(typed&&!confirm('Убрать «'+it.def.n+'» из тренировки? Введённые подходы пропадут.'))return;
+ saveDraft();
+ var dr=readDraft()||{ex:[]};
+ dr.extras=(dr.extras||[]).filter(function(x){return exKey(cleanName(x&&x.name))!==it.key;});
+ dr.ex=(dr.ex||[]).filter(function(x){return x&&x.key!==it.key;});
+ if(!writeDraft(dr))return;
+ var y=scrollY;renderTrain({quiet:true});scrollTo(0,y);
+ toast('УПРАЖНЕНИЕ УБРАНО');
+}
+
+/* делегированные обработчики: без inline onclick — названия упражнений не попадают в JS-строки */
+document.addEventListener('click',function(e){
+ var t=e.target&&e.target.closest?e.target:null;if(!t)return;
+ var b;
+ if((b=t.closest('[data-swapopen]'))){var si=+b.dataset.swapopen;var sb=document.getElementById('swapbox-'+si);return sb&&!sb.hidden?closeSwap(si):openSwap(si);}
+ if((b=t.closest('[data-swapcancel]')))return closeSwap(+b.dataset.swapcancel);
+ if((b=t.closest('[data-swapok]'))){var i=+b.dataset.swapok;return applySwap(i,xfVal('sw-in-'+i));}
+ if((b=t.closest('[data-swapquick]')))return applySwap(+b.dataset.swapquick,b.dataset.name);
+ if((b=t.closest('[data-unswap]')))return unswap(+b.dataset.unswap);
+ if((b=t.closest('[data-xopen]')))return openExtra();
+ if((b=t.closest('[data-xcancel]')))return closeExtra();
+ if((b=t.closest('[data-xadd]')))return addExtra();
+ if((b=t.closest('[data-xdel]')))return removeExtra(+b.dataset.xdel);
+ if((b=t.closest('.xs-b'))){
+  var inp=document.getElementById(b.dataset.t);if(!inp)return;
+  var st=+b.dataset.step, mn=+inp.min, mx=+inp.max;
+  var v=inp.value===''?(+b.dataset.d>0?0:mn):parseFloat(String(inp.value).replace(',','.'))||0;
+  v=Math.round((v+(+b.dataset.d)*st)*10)/10;
+  inp.value=Math.min(mx,Math.max(mn,v));inp.classList.remove('bad');
+  haptic(25);
+  return;
+ }
+ if((b=t.closest('.sg'))){
+  var box=b.closest('.sugg');
+  if(box&&box.id==='xf-sg')return prefillExtra(b.dataset.name);
+  if(box&&box.dataset.e!==undefined)return applySwap(+box.dataset.e,b.dataset.name);
+ }
+});
+document.addEventListener('input',function(e){
+ var t=e.target;if(!t||!t.classList)return;
+ t.classList.remove('bad');
+ if(t.id==='xf-name'){renderSugg(document.getElementById('xf-sg'),t.value,[],wlExclude(-1));xfModeHint();xfErr('');}
+ else if(t.classList.contains('nm-in')&&t.dataset.e!==undefined){
+  var i=+t.dataset.e;renderSugg(document.getElementById('sw-sg-'+i),t.value,swapHistory(WL[i].planKey),swapExclude(i),WL[i].origin==='plan'?lastSwapFor(WL[i].planKey):null);
+  var er=document.getElementById('sw-err-'+i);if(er)er.textContent='';
+ }
+});
+document.addEventListener('keydown',function(e){
+ var t=e.target;if(!t||!t.classList)return;
+ if(e.key==='Escape'){
+  if(t.closest&&t.closest('#xform')){e.preventDefault();return closeExtra();}
+  var sb=t.closest&&t.closest('.swapbox');if(sb){e.preventDefault();return closeSwap(+sb.dataset.e);}
+ }
+ if(e.key!=='Enter')return;
+ if(t.classList.contains('nm-in')&&t.dataset.e!==undefined){e.preventDefault();applySwap(+t.dataset.e,t.value);}
+ else if(t.id==='xf-name'){e.preventDefault();var nx=document.getElementById('xf-s');if(nx)nx.focus();}
+ else if(t.classList.contains('xs-in')){e.preventDefault();var order=['xf-s','xf-r','xf-w'];var n=order.indexOf(t.id);
+  var wrap=document.getElementById('xf-wwrap');
+  if(n<order.length-1&&!(order[n+1]==='xf-w'&&wrap&&wrap.hidden))document.getElementById(order[n+1]).focus();else addExtra();}
+});
+
+/* текст свёрнутой строки подхода; для режимов — коротко, с фактической нагрузкой:
+   «пом. 35 × 12 = 51 кг» помещается в строку на 360 px, «пом. 35 кг × 12 повт = 51 кг» — нет */
+function setValsText(e,mode,wv,rv){
+ if((e.kind||'weight')==='time')return rv!==''?rv+' сек':'—';
+ if(!mode)return (wv!==''?wv+' кг':'—')+' × '+(rv!==''?rv+' повт':'—');
+ var rTxt=rv!==''?rv:'—';
+ var empty=mode==='bw'?(wv===''&&rv===''):wv==='';
+ var t;
+ if(mode==='bw')t=(wv!==''&&+wv>0)?'+'+fmtKg(+wv):(empty?'—':'свой вес');
+ else if(mode==='assist')t=wv!==''?'пом. '+fmtKg(+wv):'—';
+ else t=wv!==''?fmtKg(+wv)+' кг':'—';
+ var txt=t+' × '+rTxt;
+ if(empty||mode==='stack')return txt;
+ var bwv=bodyWeight();
+ if(!bwv)return txt+' · нужен вес тела';
+ var L=effLoad({mode:mode,bw:bwv.v},[wv===''?'':+wv,rv]);
+ return txt+' = '+fmtKg(L)+' кг';
+}
 
 /* ==== черновики ==== */
 function debounce(fn,ms){var t=null;var f=function(){clearTimeout(t);t=setTimeout(fn,ms);};f.flush=function(){clearTimeout(t);fn();};return f}
 function DRAFT_KEY(){return ME?('ironlog_draft_'+ME.id+'_'+cur):'ironlog_draft_x'}
+/* черновик пишется из того, что на экране (WL), и только в черновик того дня, для которого WL построен */
 function saveDraft(){
- if(!ME)return;
+ if(!ME||!WL.length||WL.day!==cur)return;
  try{
-  var d=null;for(var q=0;q<DAYS.length;q++){if(DAYS[q].id===cur)d=DAYS[q];}
-  if(!d)return;
-  var data=[];
-  for(var i=0;i<d.ex.length;i++){
-   var row=[];
-   for(var k=0;k<d.ex[i].s;k++){
+  var data=[], swaps={}, extras=[];
+  for(var i=0;i<WL.length;i++){
+   var it=WL[i], row=[];
+   for(var k=0;k<it.def.s;k++){
     var w=document.querySelector('input[data-e="'+i+'"][data-s="'+k+'"][data-f="w"]');
     var r=document.querySelector('input[data-e="'+i+'"][data-s="'+k+'"][data-f="r"]');
     /* 3-й/4-й элементы: поле унаследовано от прошлой тренировки и не правилось руками */
@@ -29,22 +432,30 @@ function saveDraft(){
     /* 5-й элемент: подход отмечен галочкой */
     row.push([w?w.value:'', r?r.value:'', w&&w.dataset.inherited==='true'?1:0, r&&r.dataset.inherited==='true'?1:0, okb&&okb.classList.contains('on')?1:0]);
    }
-   data.push({key:exKey(d.ex[i].n), sets:row});
+   var item={key:it.key, sets:row};
+   var cm=cardMode(i); if(cm)item.mode=cm;
+   data.push(item);
+   if(it.origin==='swap')swaps[it.planKey]=it.def.n;
+   if(it.origin==='extra')extras.push({name:it.def.n,s:it.def.s,r:it.def.r});
   }
   var ckDone=document.getElementById('ck-done'), ckMin=document.getElementById('ck-min');
-  /* руками ничего не менялось (только подставлены прошлые значения) - черновика нет */
-  var touched=false;
+  /* руками ничего не менялось (только подставлены прошлые значения), нет замен и доп. упражнений — черновика нет */
+  var touched=Object.keys(swaps).length>0||extras.length>0;
   for(var q2=0;q2<data.length&&!touched;q2++){for(var k2=0;k2<data[q2].sets.length;k2++){var sp=data[q2].sets[k2];if((sp[0]!==''&&sp[2]!==1)||(sp[1]!==''&&sp[3]!==1)||sp[4]===1){touched=true;break;}}}
   if(ckDone&&ckDone.checked!==(ckDone.dataset.def==='1'))touched=true;
   if(ckMin&&ckMin.value!=='')touched=true;
   if(!touched){localStorage.removeItem(DRAFT_KEY());if(typeof armSaveNag==='function')armSaveNag();return;}
+  /* данные упражнений, которых сейчас нет на экране (заменили → вернули), сохраняем — до 20 записей */
+  var onScreen={};data.forEach(function(x){onScreen[x.key]=1;});
+  var old=readDraft();
+  if(old&&Array.isArray(old.ex))old.ex.filter(function(x){return x&&x.key&&!onScreen[x.key]&&Array.isArray(x.sets);}).slice(-20).forEach(function(x){data.push(x);});
   /* ts - момент последней правки: от него считается напоминание «не забыли сохранить»;
      def - значение галочки кардио по умолчанию (подставлено из прошлой тренировки), чтобы отличать его от вашего нажатия */
-  var payload={ex:data, day:cur, ts:Date.now(), cardio:{done:ckDone?ckDone.checked:false, min:ckMin?ckMin.value:'', def:ckDone?ckDone.dataset.def==='1':false}};
+  var payload={ex:data, swaps:swaps, extras:extras, day:cur, ts:Date.now(), cardio:{done:ckDone?ckDone.checked:false, min:ckMin?ckMin.value:'', def:ckDone?ckDone.dataset.def==='1':false}};
   try{
-   var prev=JSON.parse(localStorage.getItem(DRAFT_KEY())||'null');
+   var prev=readDraft();
    /* содержимое не менялось (сохранение при выходе из приложения): не сбрасываем метку времени и счётчик напоминаний */
-   if(prev&&JSON.stringify(prev.ex)===JSON.stringify(payload.ex)&&JSON.stringify(prev.cardio)===JSON.stringify(payload.cardio)){
+   if(prev&&JSON.stringify(prev.ex)===JSON.stringify(payload.ex)&&JSON.stringify(prev.cardio)===JSON.stringify(payload.cardio)&&JSON.stringify(prev.swaps||{})===JSON.stringify(payload.swaps)&&JSON.stringify(prev.extras||[])===JSON.stringify(payload.extras)){
     if(prev.ts)payload.ts=prev.ts;
     if(prev.nagN)payload.nagN=prev.nagN;
     if(prev.nagAt)payload.nagAt=prev.nagAt;
@@ -63,14 +474,12 @@ function restoreDraft(){
  try{
   var data=JSON.parse(raw);
   if(!data||!Array.isArray(data.ex))return false;
-  var d=null;for(var q=0;q<DAYS.length;q++){if(DAYS[q].id===cur)d=DAYS[q];}
-  if(!d)return false;
   var any=false;
   for(var n=0;n<data.ex.length;n++){
    var item=data.ex[n];
    if(!item||!item.key||!Array.isArray(item.sets))continue;
    var idx=-1;
-   for(var i=0;i<d.ex.length;i++){if(exKey(d.ex[i].n)===item.key){idx=i;break;}}
+   for(var i=0;i<WL.length;i++){if(WL[i].key===item.key){idx=i;break;}}
    if(idx<0)continue;
    for(var k=0;k<item.sets.length;k++){
     var pair=item.sets[k];
@@ -163,20 +572,12 @@ function refreshCompactRow(i,k){
  if(!compact)return;
  var w=document.querySelector('input[data-e="'+i+'"][data-s="'+k+'"][data-f="w"]');
  var r=document.querySelector('input[data-e="'+i+'"][data-s="'+k+'"][data-f="r"]');
- var d=null;for(var q=0;q<DAYS.length;q++){if(DAYS[q].id===cur)d=DAYS[q];}
- var e=d&&d.ex&&d.ex[i];
- var isTime=e&&(e.kind||'weight')==='time';
- var unit=isTime?'сек':'кг', unitR=isTime?'сек':'повт';
- var wv=w?w.value:'', rv=r?r.value:'';
- var txt=isTime?(rv!==''?rv+' '+unitR:'—'):((wv!==''?wv+' '+unit:'—')+' × '+(rv!==''?rv+' '+unitR:'—'));
+ var e=WL[i]&&WL[i].def;if(!e)return;
  var sv=compact.querySelector('.set-vals');
- if(sv)sv.textContent=txt;
+ if(sv)sv.textContent=setValsText(e,cardMode(i),w?w.value:'',r?r.value:'');
 }
 function refreshAllCompacts(){
- if(typeof DAYS==='undefined')return;
- var d=null;for(var q=0;q<DAYS.length;q++){if(DAYS[q].id===cur)d=DAYS[q];}
- if(!d)return;
- for(var i=0;i<d.ex.length;i++){for(var k=0;k<d.ex[i].s;k++)refreshCompactRow(i,k);}
+ for(var i=0;i<WL.length;i++){for(var k=0;k<WL[i].def.s;k++)refreshCompactRow(i,k);}
 }
 
 /* ==== СТЕППЕРЫ ==== */
@@ -185,7 +586,8 @@ document.addEventListener('click',function(e){
  if(!b)return;
  var inp=document.querySelector('input[data-e="'+b.dataset.e+'"][data-s="'+b.dataset.s+'"][data-f="'+b.dataset.f+'"]');
  if(!inp)return;
- var step=b.dataset.f==='w'?2.5:1;
+ var md=cardMode(+b.dataset.e);
+ var step=b.dataset.f==='w'?(md?LOAD_MODES[md].step:2.5):1;
  var curV=inp.value===''?0:(parseFloat(inp.value)||0);
  var nv=Math.round((curV+(+b.dataset.d)*step)*10)/10;
  inp.value=nv<=0?'':nv;
@@ -199,6 +601,7 @@ document.addEventListener('keydown',function(e){
  if(e.key!=='Enter')return;
  var t=e.target;
  if(!t||!t.closest||!t.closest('#workout')||t.tagName!=='INPUT')return;
+ if(t.classList.contains('nm-in')||t.classList.contains('xs-in')||t.classList.contains('bw-in'))return;   /* у форм замены и добавления свой Enter */
  var box=t.closest('.srow.expanded');
  if(box){
   e.preventDefault();
@@ -213,12 +616,11 @@ document.addEventListener('keydown',function(e){
 function focusSel(inp){try{inp.focus();if(inp.select)inp.select();}catch(err){}}
 function goNextSet(box){
  var e=+box.dataset.e,k=+box.dataset.s;
- var d=null;for(var q=0;q<DAYS.length;q++){if(DAYS[q].id===cur)d=DAYS[q];}
- if(!d||!d.ex[e])return;
+ if(!WL[e]||!WL[e].def)return; /* WL - список упражнений на экране: план + замены + дополнительные */
  var ne=e,nk=k+1;
- if(nk>=d.ex[e].s){ne=e+1;nk=0;}
+ if(nk>=WL[e].def.s){ne=e+1;nk=0;}
  setSetOpen(box,false);
- if(ne>=d.ex.length){if(document.activeElement)document.activeElement.blur();return;} /* последний подход последнего упражнения */
+ if(ne>=WL.length){if(document.activeElement)document.activeElement.blur();return;} /* последний подход последнего упражнения */
  var nb=document.querySelector('.srow.expanded[data-e="'+ne+'"][data-s="'+nk+'"]');
  if(!nb)return;
  setSetOpen(nb,true);
@@ -229,8 +631,7 @@ document.addEventListener('click',function(e){
  var b=e.target&&e.target.closest?e.target.closest('.set-ok'):null;
  if(!b)return;
  var i=+b.dataset.e;
- var d=null;for(var q=0;q<DAYS.length;q++){if(DAYS[q].id===cur)d=DAYS[q];}
- var ex=d&&d.ex&&d.ex[i]; if(!ex)return;
+ var ex=WL[i]&&WL[i].def; if(!ex)return;
  var sec=restParse(ex.rest);
  /* подход отмечается всегда; таймер отдыха запускается, только если для упражнения задана пауза */
  b.classList.add('on');
@@ -267,8 +668,7 @@ function restBeep(test){
  }catch(e){}
 }
 function startRestFor(i){
- var d=null;for(var q=0;q<DAYS.length;q++){if(DAYS[q].id===cur)d=DAYS[q];}
- var e=d&&d.ex&&d.ex[i]; if(!e)return;
+ var e=WL[i]&&WL[i].def; if(!e)return;
  var sec=restParse(e.rest);
  if(!sec){toast('[!] ДЛЯ ЭТОГО УПРАЖНЕНИЯ ОТДЫХ НЕ ЗАДАН');return;}
  startRest(sec,e.n);
@@ -377,100 +777,73 @@ function renderVolChart(){
   +sparkline(pts.slice(-12))+'</div>';
 }
 
-/* ==== PR по упражнению (только для весовых) ==== */
-function exStats(key){
+/* ==== PR по упражнению ====
+   «Лучший подход» в записи; чем больше score, тем лучше: вес — больше вес; свой вес — больше отягощение;
+   гравитрон — меньше помощи. Вес тела в score не входит, иначе похудение давало бы ложные рекорды. */
+function topSet(rec){
+ var m=rec.mode, top=null, topScore=-Infinity;
+ var sets=rec.sets||[];
+ for(var k=0;k<sets.length;k++){
+  var st=sets[k];
+  if(!setCounts(rec,st))continue;
+  if(!m&&st[0]==='')continue;
+  if(m==='assist'&&!(+st[1]>0))continue;
+  var w=st[0]===''?0:(+st[0]||0);
+  var sc=m==='assist'?-w:w;
+  if(sc>topScore||(sc===topScore&&(+st[1]||0)>(+(top&&top[1])||0))){topScore=sc;top=st;}
+ }
+ return top?{set:top,score:topScore}:null;
+}
+/* mode=null — обычное упражнение; иначе только записи в этом режиме */
+function exStats(key,mode){
  var best=null, series=[];
  for(var n=0;n<S.sessions.length;n++){
   var s=S.sessions[n];
   var exs=s.ex||[];
   for(var i=0;i<exs.length;i++){
-   if(exs[i].key!==key)continue;
-   var top=null;
-   var sets=exs[i].sets||[];
-   for(var k=0;k<sets.length;k++){
-    var st=sets[k];
-    if(st[0]==='')continue;
-    if(!top||+st[0]>+top[0])top=st;
-   }
-   if(!top)continue;
-   series.push({t:s.ts,v:+top[0]});
-   if(!best||+top[0]>+best.w)best={w:+top[0],r:top[1],ts:s.ts};
+   var x=exs[i];
+   if(x.key!==key)continue;
+   if(mode&&recMode(x)!==mode)continue;
+   var t=topSet(x);
+   if(!t)continue;
+   var L=effLoad(x,t.set);
+   /* на графике — фактическая нагрузка: линия вверх = прогресс в любом режиме */
+   series.push({t:s.ts,v:L!==null?L:+t.set[0]||0});
+   if(!best||t.score>best.score)best={score:t.score,w:t.set[0]===''?0:+t.set[0],r:t.set[1],ts:s.ts,L:L};
   }
  }
  series.sort(function(a,b){return a.t-b.t;});
  return {best:best,series:series};
 }
+function prText(b,mode){
+ var dt=new Date(b.ts).toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'});
+ var reps=(b.r!==''&&b.r!==undefined)?b.r:'–';
+ var hasL=b.L!==null&&b.L!==undefined&&mode&&mode!=='stack';
+ var tail=hasL?' ('+fmtKg(b.L)+' кг)':'';
+ if(mode==='bw')return 'PR <b>'+(b.w>0?'+'+fmtKg(b.w)+' кг':'свой вес')+'</b>'+tail+' × '+reps+' · '+dt+(hasL?' · e1RM ≈ '+e1rm(b.L,b.r):'');
+ if(mode==='assist')return 'PR помощь <b>'+fmtKg(b.w)+' кг</b>'+tail+' × '+reps+' · '+dt;
+ return 'PR <b>'+fmtKg(b.w)+'</b> × '+reps+' · '+dt+' · e1RM ≈ '+e1rm(b.w,b.r);
+}
 function e1rm(w,r){r=+r||0;return r>1?Math.round(w*(1+r/30)):Math.round(w);}
 
 /* ==== рендер тренировки ==== */
-function renderTrain(){
+function renderTrain(opts){
+ opts=opts||{};
  tabs();
- var d=null;
- for(var q=0;q<DAYS.length;q++){if(DAYS[q].id===cur)d=DAYS[q];}
+ var d=curDayDef();
  if(!d)return;
  document.getElementById('dayhead').textContent='День '+d.id+' · '+dayLabel(d.t)+' — '+d.sub;
  var prev=lastOf(cur);
+ WL=buildWL(d,readDraft());WL.day=cur;
+ var dm=draftModes();
  var html='';
  if(d.rules){
   html+='<div class="ex ss"><h3>Правила безопасности</h3>';
   for(var r=0;r<d.rules.length;r++)html+='<div class="note">• '+esc(d.rules[r])+'</div>';
   html+='</div>';
  }
- for(var i=0;i<d.ex.length;i++){
-  var e=d.ex[i];
-  var key=exKey(e.n);
-  var prevRec=null;
-  if(prev&&prev.ex){for(var z=0;z<prev.ex.length;z++){if(prev.ex[z].key===key){prevRec=prev.ex[z];break;}}}
-  var hasAny=false;
-  if(prevRec&&prevRec.sets){for(var y=0;y<prevRec.sets.length;y++){if(prevRec.sets[y]&&(prevRec.sets[y][0]!==''||prevRec.sets[y][1]!=='')){hasAny=true;break;}}}
-  var stt=exStats(key);
-  var prline='';
-  if(stt.best&&(e.kind||'weight')==='weight'){
-   prline='<div class="prline"><span>PR <b>'+stt.best.w+'</b> × '+(stt.best.r||'–')+' · '+new Date(stt.best.ts).toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'})+' · e1RM ≈ '+e1rm(stt.best.w,stt.best.r)+'</span>'+(stt.series.length>1?sparkline(stt.series.slice(-10)):'')+'</div>';
-  }
-  var btns='';
-  if(hasAny)btns+='<button class="copybtn" onclick="copyPrev('+i+')">&lt;&lt; прошлый раз</button>';
-  if(restParse(e.rest))btns+='<button class="copybtn" onclick="startRestFor('+i+')">⏱ '+esc(e.rest)+'</button>';
-  var sets='';
-  for(var k=0;k<e.s;k++){
-   var p=['',''];
-   if(prevRec&&prevRec.sets&&prevRec.sets[k]&&(prevRec.sets[k][0]!==''||prevRec.sets[k][1]!==''))p=prevRec.sets[k];
-   var wVal=p[0];
-   var rVal=(p[1]!==undefined&&p[1]!=='')?p[1]:'';
-   var isTime=(e.kind||'weight')==='time';
-   var unit=isTime?'сек':'кг';
-   var unitR=isTime?'сек':'повт';
-   var valsTxt=isTime?(rVal!==''?rVal+' '+unitR:'—'):((wVal!==''?wVal+' '+unit:'—')+' × '+(rVal!==''?rVal+' '+unitR:'—'));
-   sets+='<div class="srow compact" tabindex="0" role="button" aria-expanded="false" data-e="'+i+'" data-s="'+k+'">'
-    +'<span class="set-num">'+(k+1)+'</span>'
-    +'<span class="set-vals">'+valsTxt+'</span>'
-    +'<button class="set-ok" data-e="'+i+'" data-s="'+k+'" aria-label="подход выполнен">✓</button>'
-    +'</div>'
-    +'<div class="srow expanded" aria-hidden="true" data-e="'+i+'" data-s="'+k+'"><div class="ex-in">'
-    +'<span class="lab" role="button" aria-label="свернуть подход"><span>Подход <b>'+(k+1)+'</b></span><i class="lab-chev" aria-hidden="true"></i></span>'
-    +(isTime?'':'<div class="stp">'
-     +'<button class="stp-b" data-e="'+i+'" data-s="'+k+'" data-f="w" data-d="-1" aria-label="минус вес">−</button>'
-     +'<input type="number" step="0.5" min="0" inputmode="decimal" placeholder="'+unit+'" data-e="'+i+'" data-s="'+k+'" data-f="w" data-inherited="'+(wVal!==''?'true':'false')+'" value="'+esc(String(wVal))+'" enterkeyhint="next">'
-     +'<button class="stp-b" data-e="'+i+'" data-s="'+k+'" data-f="w" data-d="1" aria-label="плюс вес">+</button>'
-     +'</div>')
-    +'<div class="stp">'
-    +'<button class="stp-b" data-e="'+i+'" data-s="'+k+'" data-f="r" data-d="-1" aria-label="минус '+unitR+'">−</button>'
-    +'<input type="number" step="1" min="0" inputmode="numeric" placeholder="'+unitR+'" data-e="'+i+'" data-s="'+k+'" data-f="r" data-inherited="'+(rVal!==''?'true':'false')+'" value="'+esc(String(rVal))+'" enterkeyhint="next">'
-    +'<button class="stp-b" data-e="'+i+'" data-s="'+k+'" data-f="r" data-d="1" aria-label="плюс '+unitR+'">+</button>'
-    +'</div>'
-    +'</div></div>';
-  }
-  var exCls=e.sup?'sup':((e.kind||'weight')==='time'?'tm':'');
-  html+='<div class="ex '+exCls+'">'
-   +'<h3>'+esc(e.n)+'</h3>'
-   +(e.sup?'<span class="supbadge">СУПЕРСЕТ '+esc(e.sup)+'</span>':'')
-   +'<div class="meta"><b>'+e.s+' × '+esc(e.r)+'</b> · отдых '+esc(e.rest)+'</div>'
-   +prline
-   +'<div class="note">'+esc(e.note||'')+'</div>'
-   +'<div class="ex-btns">'+btns+'</div>'
-   +'<div class="sets">'+sets+'</div>'
-   +'</div>';
- }
+ for(var i=0;i<WL.length;i++)html+=cardHTML(i,WL[i],prev,dm);
+ html+=extraFormHTML();
  var pc=prev?prev.cardio:null;
  var pcMin=(pc&&pc.min!=='')?pc.min:null;
  html+='<div class="ex cardio"><h3>Кардио <u style="text-decoration:none;color:var(--mut);font-weight:500">(заминка)</u></h3>'
@@ -486,27 +859,145 @@ function renderTrain(){
  updateWlChip();
  dockTabs();
  var restored=restoreDraft();
- if(restored)refreshAllCompacts();
+ refreshAllCompacts();
  var plate=document.getElementById('draftplate');
- if(restored){draftPlate();}
- else if(plate){plate.remove();}
+ /* после своих действий (замена, добавление, режим) плашка «черновик восстановлен» не нужна */
+ if(restored&&!opts.quiet){draftPlate();}
+ else if(plate&&!restored){plate.remove();}
  journal();
 }
 
-function copyPrev(i){
- var d=null;for(var q=0;q<DAYS.length;q++){if(DAYS[q].id===cur)d=DAYS[q];}
- var currentEx=d&&d.ex&&d.ex[i]; if(!currentEx)return;
- var key=exKey(currentEx.n);
- var prev=null;
- for(var n=S.sessions.length-1;n>=0;n--){
-  var s=S.sessions[n];
-  if(s.dayId===cur&&inPack(s)&&s.ex){for(var z=0;z<s.ex.length;z++){if(s.ex[z].key===key){prev=s;break;}}}
-  if(prev)break;
+/* одна карточка: упражнение плана, замена или дополнительное */
+function cardHTML(i,it,prev,dm){
+ var e=it.def, key=it.key;
+ var mode=modeFor(e,dm);
+ var isTime=(e.kind||'weight')==='time';
+ var prevRec=null;
+ if(mode){
+  /* прошлые числа — только из того же режима: «35» на гравитроне и «35» блина — разные вещи */
+  prevRec=lastRecFor(key,mode);
+ }else if(it.origin==='plan'){
+  if(prev&&prev.ex){for(var z=0;z<prev.ex.length;z++){if(prev.ex[z].key===key){prevRec=prev.ex[z];break;}}}
+ }else{
+  prevRec=lastRecFor(key,null);
  }
- if(!prev)return;
- var prevEx=null;
- for(var z2=0;z2<prev.ex.length;z2++){if(prev.ex[z2].key===key){prevEx=prev.ex[z2];break;}}
- if(!prevEx||!Array.isArray(prevEx.sets))return;
+ var hasAny=false;
+ if(prevRec&&prevRec.sets){for(var y=0;y<prevRec.sets.length;y++){if(setCounts(prevRec,prevRec.sets[y])){hasAny=true;break;}}}
+ var prline='';
+ if(mode||(e.kind||'weight')==='weight'){
+  var stt=exStats(key,mode);
+  if(stt.best)prline='<div class="prline"><span>'+prText(stt.best,mode)+'</span>'+(stt.series.length>1?sparkline(stt.series.slice(-10)):'')+'</div>';
+ }
+ var btns='';
+ /* кнопки — одной строкой на любой ширине: короткие подписи, полный текст — в aria-label */
+ if(hasAny)btns+='<button class="copybtn" onclick="copyPrev('+i+')" aria-label="подставить прошлый раз">« прошлый</button>';
+ if(restParse(e.rest))btns+='<button class="copybtn" onclick="startRestFor('+i+')" aria-label="таймер отдыха '+esc(e.rest)+'">⏱ '+esc(e.rest)+'</button>';
+ var swapUI='';
+ if(it.origin!=='extra'){
+  /* прошлая замена — первой подсказкой в окне замены, а не отдельной кнопкой: так не появляется лишняя строка */
+  btns+='<button class="copybtn" data-swapopen="'+i+'" aria-expanded="false" aria-controls="swapbox-'+i+'" aria-label="'+(it.origin==='swap'?'заменить на другое':'заменить упражнение')+'">⇄ '+(it.origin==='swap'?'другое':'замена')+'</button>';
+  swapUI='<div class="swapbox" id="swapbox-'+i+'" data-e="'+i+'" hidden>'
+   +'<label class="xf-l" for="sw-in-'+i+'">Чем заменить «'+esc(it.origin==='swap'?it.plan.n:e.n)+'»</label>'
+   +'<input type="text" class="nm-in" id="sw-in-'+i+'" data-e="'+i+'" autocomplete="off" autocapitalize="sentences" maxlength="60" placeholder="название упражнения" enterkeyhint="done">'
+   +'<div class="sugg" id="sw-sg-'+i+'" data-e="'+i+'" role="listbox" aria-label="Подсказки"></div>'
+   +'<div class="xf-err" id="sw-err-'+i+'" aria-live="polite"></div>'
+   +'<div class="xf-btns"><button type="button" class="xf-btn" data-swapcancel="'+i+'">Отмена</button>'
+   +'<button type="button" class="xf-btn acc" data-swapok="'+i+'">Заменить</button></div>'
+   +'<div class="modehint">Замена только на эту тренировку. В следующий раз будет упражнение из плана и кнопка «как в прошлый раз».</div>'
+   +'</div>';
+ }
+ var head='<div class="ex-head"><h3>'+esc(e.n)+'</h3>'
+  +(it.origin==='extra'?'<button type="button" class="xdel" data-xdel="'+i+'" aria-label="Убрать «'+esc(e.n)+'» из тренировки">✕</button>':'')
+  +'</div>';
+ var sub=it.origin==='swap'?'<div class="swapof">вместо: <s>'+esc(it.plan.n)+'</s><button type="button" class="linkbtn" data-unswap="'+i+'">↺ вернуть</button></div>':'';
+ var meta='<div class="meta"><b>'+e.s+' × '+esc(e.r)+'</b> · отдых '+esc(e.rest)+(it.origin==='extra'?' · <span class="xtag">доп.</span>':'')+'</div>';
+ var unit=isTime?'сек':'кг', unitR=isTime?'сек':'повт';
+ var wPh=mode?LOAD_MODES[mode].ph:unit;
+ var wAria=mode==='bw'?'дополнительный груз':(mode==='assist'?'помощь гравитрона':'вес');
+ var sets='';
+ for(var k=0;k<e.s;k++){
+  var p=['',''];
+  if(prevRec&&prevRec.sets&&prevRec.sets[k]&&setCounts(prevRec,prevRec.sets[k]))p=prevRec.sets[k];
+  var wVal=p[0];
+  var rVal=(p[1]!==undefined&&p[1]!=='')?p[1]:'';
+  sets+='<div class="srow compact" tabindex="0" role="button" aria-expanded="false" data-e="'+i+'" data-s="'+k+'">'
+   +'<span class="set-num">'+(k+1)+'</span>'
+   +'<span class="set-vals">—</span>'
+   +'<button class="set-ok" data-e="'+i+'" data-s="'+k+'" aria-label="подход выполнен">✓</button>'
+   +'</div>'
+   +'<div class="srow expanded" aria-hidden="true" data-e="'+i+'" data-s="'+k+'"><div class="ex-in">'
+   +'<span class="lab" role="button" aria-label="свернуть подход"><span>Подход <b>'+(k+1)+'</b></span><i class="lab-chev" aria-hidden="true"></i></span>'
+   +(isTime?'':'<div class="stp">'
+    +'<button class="stp-b" data-e="'+i+'" data-s="'+k+'" data-f="w" data-d="-1" aria-label="минус: '+wAria+'">−</button>'
+    +'<input type="number" step="0.5" min="0" inputmode="decimal" placeholder="'+wPh+'" aria-label="'+wAria+', кг" data-e="'+i+'" data-s="'+k+'" data-f="w" data-inherited="'+(wVal!==''?'true':'false')+'" value="'+esc(String(wVal))+'" enterkeyhint="next">'
+    +'<button class="stp-b" data-e="'+i+'" data-s="'+k+'" data-f="w" data-d="1" aria-label="плюс: '+wAria+'">+</button>'
+    +'</div>')
+   +'<div class="stp">'
+   +'<button class="stp-b" data-e="'+i+'" data-s="'+k+'" data-f="r" data-d="-1" aria-label="минус '+unitR+'">−</button>'
+   +'<input type="number" step="1" min="0" inputmode="numeric" placeholder="'+unitR+'" aria-label="'+(isTime?'секунды':'повторы')+'" data-e="'+i+'" data-s="'+k+'" data-f="r" data-inherited="'+(rVal!==''?'true':'false')+'" value="'+esc(String(rVal))+'" enterkeyhint="next">'
+   +'<button class="stp-b" data-e="'+i+'" data-s="'+k+'" data-f="r" data-d="1" aria-label="плюс '+unitR+'">+</button>'
+   +'</div>'
+   +'</div></div>';
+ }
+ var exCls=e.sup?'sup':(isTime?'tm':'');
+ exCls+=(it.origin==='swap'?' is-swap':'')+(it.origin==='extra'?' is-extra':'');
+ return '<div class="ex '+exCls+'" data-e="'+i+'" data-origin="'+it.origin+'"'+(mode?' data-mode="'+mode+'"':'')+'>'
+  +head
+  +(e.sup?'<span class="supbadge">СУПЕРСЕТ '+esc(e.sup)+'</span>':'')
+  +sub+meta
+  +modeBox(i,e,mode)
+  +prline
+  +(e.note?'<div class="note">'+esc(e.note)+'</div>':'')
+  +'<div class="ex-btns">'+btns+'</div>'
+  +swapUI
+  +'<div class="sets">'+sets+'</div>'
+  +'</div>';
+}
+
+/* «+ Добавить упражнение» — форма раскрывается на месте, без модального окна */
+function extraFormHTML(){
+ var full=WL.filter(function(it){return it.origin==='extra';}).length>=EXTRA_MAX;
+ function xs(id,label,val,min,max,step,mode){
+  return '<div class="xs"'+(id==='xf-w'?' id="xf-wwrap"':'')+'><label class="xf-l" for="'+id+'">'+label+'</label><div class="xs-row">'
+   +'<button type="button" class="xs-b" data-t="'+id+'" data-d="-1" data-step="'+step+'" aria-label="'+label+': меньше">−</button>'
+   +'<input type="number" class="xs-in" id="'+id+'" value="'+val+'" min="'+min+'" max="'+max+'" step="'+step+'" inputmode="'+mode+'" enterkeyhint="next">'
+   +'<button type="button" class="xs-b" data-t="'+id+'" data-d="1" data-step="'+step+'" aria-label="'+label+': больше">+</button></div></div>';
+ }
+ return '<div class="ex addx">'
+  +'<button type="button" class="addx-open" data-xopen aria-expanded="false" aria-controls="xform"'+(full?' disabled':'')+'>'
+  +(full?'Добавлено максимум упражнений ('+EXTRA_MAX+')':'+ Добавить упражнение')+'</button>'
+  +'<div id="xform" class="xform" hidden>'
+  +'<h3>Дополнительное упражнение</h3>'
+  +'<label class="xf-l" for="xf-name">Название</label>'
+  +'<input type="text" class="nm-in" id="xf-name" autocomplete="off" autocapitalize="sentences" maxlength="60" placeholder="например, Подтягивания обратным хватом" enterkeyhint="next">'
+  +'<div class="sugg" id="xf-sg" role="listbox" aria-label="Подсказки"></div>'
+  +'<div class="xf-grid">'
+  +xs('xf-s','Подходы',3,1,10,1,'numeric')
+  +xs('xf-r','Повторы',10,1,100,1,'numeric')
+  +xs('xf-w','Вес, кг','',0,500,2.5,'decimal')
+  +'</div>'
+  +'<div class="modehint" id="xf-hint"></div>'
+  +'<div class="xf-err" id="xf-err" aria-live="polite"></div>'
+  +'<div class="xf-btns"><button type="button" class="xf-btn" data-xcancel>Отмена</button>'
+  +'<button type="button" class="xf-btn acc" data-xadd>Добавить</button></div>'
+  +'</div></div>';
+}
+
+function copyPrev(i){
+ var it=WL[i]; if(!it)return;
+ var key=it.key, cm=cardMode(i), prevEx=null;
+ if(cm){prevEx=lastRecFor(key,cm);}
+ else if(it.origin!=='plan'){prevEx=lastRecFor(key,null);}
+ else{
+  var prev=null;
+  for(var n=S.sessions.length-1;n>=0;n--){
+   var s=S.sessions[n];
+   if(s.dayId===cur&&inPack(s)&&s.ex){for(var z=0;z<s.ex.length;z++){if(s.ex[z].key===key){prev=s;break;}}}
+   if(prev)break;
+  }
+  if(prev){for(var z2=0;z2<prev.ex.length;z2++){if(prev.ex[z2].key===key){prevEx=prev.ex[z2];break;}}}
+ }
+ if(!prevEx||!Array.isArray(prevEx.sets)){if(cm)toast('[!] В РЕЖИМЕ «'+LOAD_MODES[cm].short.toUpperCase()+'» ЗАПИСЕЙ ЕЩЁ НЕТ');return;}
  for(var k=0;k<prevEx.sets.length;k++){
   var set=prevEx.sets[k];
   var wi=document.querySelector('input[data-e="'+i+'"][data-s="'+k+'"][data-f="w"]');
@@ -520,19 +1011,33 @@ function copyPrev(i){
 }
 
 function collect(){
- var d=null;for(var q=0;q<DAYS.length;q++){if(DAYS[q].id===cur)d=DAYS[q];}
  var out=[];
- for(var i=0;i<d.ex.length;i++){
-  var e=d.ex[i];var sets=[];
+ for(var i=0;i<WL.length;i++){
+  var it=WL[i], e=it.def, sets=[];
   for(var k=0;k<e.s;k++){
    var w=document.querySelector('input[data-e="'+i+'"][data-s="'+k+'"][data-f="w"]');
    var r=document.querySelector('input[data-e="'+i+'"][data-s="'+k+'"][data-f="r"]');
    var wv=w?w.value:'', rv=r?r.value:'';
    sets.push([wv===''?'':+wv, rv===''?'':+rv]);
   }
-  out.push({ key:exKey(e.n), name:e.n, note:e.note||'', sets:sets });
+  var rec={ key:it.key, name:e.n, note:e.note||'', sets:sets };
+  if(it.origin==='swap'){rec.origin='swap';rec.swapOf={key:it.planKey,name:it.plan.n};}
+  if(it.origin==='extra')rec.origin='extra';
+  var m=cardMode(i);
+  if(m){
+   rec.mode=m;
+   /* вес тела фиксируем в записи: через месяц он будет другим, а нагрузка того дня — нет */
+   var bwv=bodyWeight(); if(needsBW(m)&&bwv)rec.bw=bwv.v;
+  }
+  rec._i=i;rec._kind=e.kind||'weight';   /* служебное: для подсветки ошибки, в журнал не попадает */
+  out.push(rec);
  }
  return out;
+}
+function openSetBox(i,k){
+ var box=document.querySelector('.srow.expanded[data-e="'+i+'"][data-s="'+k+'"]');
+ if(box&&!box.classList.contains('open')){document.querySelectorAll('.srow.expanded.open').forEach(function(b){setSetOpen(b,false);});setSetOpen(box,true);}
+ return box;
 }
 
 function save(){
@@ -541,28 +1046,44 @@ function save(){
  var anyVal=inputs.some(function(i){return i.value!=='';});
  var touched=inputs.some(function(i){return i.value!==''&&i.dataset.inherited!=='true';});
  if(!anyVal){toast('[!] ЗАПОЛНИ ВЕСА');return}
- if(!touched&&!confirm('Ни одно поле не изменено — записать тренировку, идентичную прошлой?'))return;
- var pr=false;
- for(var c1=0;c1<ex.length;c1++){
-  var c=ex[c1];var nm=0;
-  for(var c2=0;c2<c.sets.length;c2++){var wv=+c.sets[c2][0]||0;if(wv>nm)nm=wv;}
-  if(nm>0){
-   var old=0;
-   for(var s1=0;s1<S.sessions.length;s1++){
-    var s=S.sessions[s1];
-    if(!s.ex)continue;
-    for(var s2=0;s2<s.ex.length;s2++){
-     if(s.ex[s2].key!==c.key||!s.ex[s2].sets)continue;
-     for(var s3=0;s3<s.ex[s2].sets.length;s3++){var ov=+s.ex[s2].sets[s3][0]||0;if(ov>old)old=ov;}
+ for(var b1=0;b1<ex.length;b1++){
+  var bx=ex[b1];
+  /* без веса тела нагрузку в «своём весе» и на гравитроне не посчитать — неполные данные не пишем */
+  if(needsBW(bx.mode)&&!bx.bw&&bx.sets.some(function(st){return setCounts(bx,st);})){
+   toast('[!] ВВЕДИ ВЕС ТЕЛА: '+bx.name.toUpperCase());
+   var bin=document.querySelector('#workout .ex[data-e="'+bx._i+'"] .bw-in');
+   if(bin){bin.scrollIntoView({block:'center'});bin.focus({preventScroll:true});}
+   return;
+  }
+  /* в заменах и дополнительных весовых упражнениях вес обязателен: иначе подход с повторами молча потерял бы вес */
+  if(bx.origin&&!bx.mode&&bx._kind==='weight'){
+   for(var b2=0;b2<bx.sets.length;b2++){
+    if(bx.sets[b2][1]!==''&&bx.sets[b2][0]===''){
+     toast('[!] УКАЖИ ВЕС: '+bx.name.toUpperCase()+', ПОДХОД '+(b2+1)+' (0 — БЕЗ ВЕСА)');
+     var box=openSetBox(bx._i,b2);
+     var wi=document.querySelector('input[data-e="'+bx._i+'"][data-s="'+b2+'"][data-f="w"]');
+     if(wi){wi.classList.add('bad');setTimeout(function(){wi.focus({preventScroll:true});},60);}
+     if(box)box.scrollIntoView({block:'center'});
+     return;
     }
    }
-   /* рекорд — только если у упражнения уже есть история (по всем дням, как плашка PR) */
-   if(old>0&&nm>old)pr=true;
   }
+ }
+ if(!touched&&!confirm('Ни одно поле не изменено — записать тренировку, идентичную прошлой?'))return;
+ /* добавленное, но не выполненное упражнение в журнал не пишем */
+ ex=ex.filter(function(x){return x.origin!=='extra'||x.sets.some(function(st){return setCounts(x,st);});});
+ ex.forEach(function(x){delete x._i;delete x._kind;});
+ /* рекорд — по тому же упражнению и в том же режиме, и только если история уже есть */
+ var pr=false;
+ for(var c1=0;c1<ex.length;c1++){
+  var c=ex[c1], now=topSet(c);
+  if(!now)continue;
+  var old=exStats(c.key,c.mode||null).best;
+  if(old&&now.score>old.score&&(c.mode||now.score>0))pr=true;
  }
  var mv=document.getElementById('ck-min').value;
  var cardio={done:document.getElementById('ck-done').checked, min:mv===''?'':+mv};
- var d=null;for(var q=0;q<DAYS.length;q++){if(DAYS[q].id===cur)d=DAYS[q];}
+ var d=curDayDef();
  S.sessions.push({
   ts:Date.now(), v:2,
   packId:(ME&&ME.pack)||'default',
@@ -573,7 +1094,7 @@ function save(){
  if(!saveS()){S.sessions.pop();return;}
  dropDraft();
  renderTrain();
- toast(pr?'[PR] НОВЫЙ РЕКОРД ВЕСА!':'[OK] ЗАПИСАНО В ЖУРНАЛ');
+ toast(pr?'[PR] НОВЫЙ РЕКОРД!':'[OK] ЗАПИСАНО В ЖУРНАЛ');
  var b=document.querySelector('#view-train .actions button');
  var r=b?b.getBoundingClientRect():null;
  fireReward(r?r.left+r.width/2:innerWidth/2, r?r.top+r.height/2:innerHeight/2, pr);
@@ -612,11 +1133,17 @@ function journal(){
    var ex=s.ex[e2];var str='';
    for(var t2=0;t2<(ex.sets||[]).length;t2++){
     var set=ex.sets[t2];
-    if(set[0]===''&&set[1]==='')continue;
+    if(!setCounts(ex,set))continue;
     if(str)str+=', ';
-    str+=(set[0]===''?'':set[0]+'×')+(set[1]||'–');
+    if(ex.mode==='bw')str+=(set[0]===''||+set[0]===0?'св.':'+'+fmtKg(+set[0]))+'×'+(set[1]||'–');
+    else if(ex.mode==='assist')str+='пом.'+fmtKg(+set[0]||0)+'×'+(set[1]||'–');
+    else str+=(set[0]===''?'':set[0]+'×')+(set[1]||'–');
    }
-   if(str)rows+='<li><span class="n">'+esc(ex.name)+'</span><span class="w">'+str+'</span></li>';
+   var tag='';
+   if(ex.origin==='swap'&&ex.swapOf)tag+='<i class="mtag sw">вместо: '+esc(ex.swapOf.name)+'</i>';
+   if(ex.origin==='extra')tag+='<i class="mtag xt">доп.</i>';
+   if(isLoadMode(ex.mode))tag+='<i class="mtag">'+LOAD_MODES[ex.mode].short+(needsBW(ex.mode)&&ex.bw?' · вес '+fmtKg(ex.bw):'')+'</i>';
+   if(str)rows+='<li><span class="n">'+esc(ex.name)+tag+'</span><span class="w">'+esc(str)+'</span></li>';
   }
   var c='';
   if(s.cardio)c='<li><span class="n">Кардио</span><span class="w">'+esc(s.cardio.done?(s.cardio.min!==''?s.cardio.min+' мин':'ДА'):'—')+'</span></li>';
@@ -728,6 +1255,11 @@ function parseTrainCSV(text){
   }
   if(!curEx||curEx.name!==exName){
    curEx={key:exKey(exName),name:exName,note:'',sets:[]};
+   /* новые колонки: Режим, Вес_тела_кг, Нагрузка_кг, Тип, Вместо (в старых CSV их нет) */
+   var modeC=r[8]||'', bwC=r[9]||'', orgC=r[11]||'', ofC=r[12]||'';
+   if(isLoadMode(modeC)){curEx.mode=modeC;if(+bwC>0)curEx.bw=+bwC;}
+   if(orgC==='доп.')curEx.origin='extra';
+   if(orgC==='замена'&&ofC){curEx.origin='swap';curEx.swapOf={key:exKey(ofC),name:ofC};}
    curS.ex.push(curEx);
   }
   curEx.sets.push([w===''?'':+w, rep===''?'':+rep]);

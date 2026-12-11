@@ -1,8 +1,10 @@
-const C='ironlog-v82';
+const C='ironlog-v87';
 const FILES=['./','./index.html','./style.css','./data.js','./app.js','./train.js','./measure.js','./food.js','./manifest.webmanifest','icon.svg','icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png'];
 
 self.addEventListener('install',e=>{
- e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()));
+ /* cache:'reload' — мимо HTTP-кэша браузера. Иначе GitHub Pages (max-age 10 мин) отдавал старые файлы,
+    и в кэш новой версии ложились прошлые train.js/style.css: номер версии новый, содержимое старое */
+ e.waitUntil(caches.open(C).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting()));
 });
 self.addEventListener('message',e=>{
  if(e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
@@ -46,7 +48,8 @@ self.addEventListener('fetch',e=>{
  e.respondWith(
   caches.match(e.request).then(cached=>{
    /* в кеш кладём только успешные ответы; без сети и без кеша — честная сетевая ошибка */
-   const fresh=fetch(e.request)
+   /* фоновое обновление файла — тоже мимо HTTP-кэша, чтобы следующий запуск получил свежую версию */
+   const fresh=fetch(e.request,{cache:'no-cache'})
     .then(res=>{if(res&&res.ok){const cp=res.clone();caches.open(C).then(c=>c.put(e.request,cp));}return res;})
     .catch(()=>cached||Response.error());
    return cached||fresh;
