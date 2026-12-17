@@ -608,7 +608,8 @@ body.set-open #tabs{transform:translateY(130%);opacity:0;pointer-events:none}
    Выбранное — обводкой и цветом текста, без заливки: залитой остаётся одна главная кнопка («Сохранить»),
    а белый текст на бирюзовом акценте светлых тем не проходит контраст AA. */
 .modebox{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card2)}
-.modeseg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:3px;border:1px solid var(--field-line);border-radius:10px;background:var(--field-bg)}
+/* колонок столько, сколько режимов у упражнения (2 или 3) */
+.modeseg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:3px;border:1px solid var(--field-line);border-radius:10px;background:var(--field-bg)}
 .modeseg button{min-height:44px;padding:0 4px;border:0;border-radius:8px;background:transparent;color:var(--mut);
  font:600 13px/1.15 var(--font-data);cursor:pointer;transition:background-color .15s,color .15s,box-shadow .15s}
 .modeseg button:hover{color:var(--txt)}
@@ -699,3 +700,6 @@ body.set-open #tabs{transform:translateY(130%);opacity:0;pointer-events:none}
 .addx-open:disabled{color:var(--mut2);cursor:default;text-transform:none;letter-spacing:0}
 @media (max-width:340px){.xs-row{grid-template-columns:44px 72px 44px}}
 @media (prefers-reduced-motion:reduce){.modeseg button,.sg{transition:none}}
+
+/* хват — отдельной строкой под схемой подходов */
+.grip{margin-top:4px;font-size:13px;line-height:1.4;color:var(--mut)}

@@ -644,7 +644,8 @@ document.addEventListener('click',function(e){
 /* ==== ТАЙМЕР ОТДЫХА (нижняя панель) ==== */
 var restTimer={endsAt:0,total:0,iv:null};
 var restAC=null;
-function restParse(str){var m=String(str||'').match(/(\d+)/);return m?+m[1]:0}
+/* «90 сек» → 90; «2–3 мин» → 120 (по нижней границе); «без отдыха» → 0 */
+function restParse(str){var t=String(str||'');var m=t.match(/(\d+)/);if(!m)return 0;return /мин/i.test(t)?(+m[1])*60:+m[1]}
 function restWidget(){
  var w=document.getElementById('restwidget');
  if(!w){
@@ -838,7 +839,7 @@ function renderTrain(opts){
  var dm=draftModes();
  var html='';
  if(d.rules){
-  html+='<div class="ex ss"><h3>Правила безопасности</h3>';
+  html+='<div class="ex ss"><h3>'+esc(d.rulesTitle||'Правила безопасности')+'</h3>';
   for(var r=0;r<d.rules.length;r++)html+='<div class="note">• '+esc(d.rules[r])+'</div>';
   html+='</div>';
  }
@@ -910,7 +911,8 @@ function cardHTML(i,it,prev,dm){
   +(it.origin==='extra'?'<button type="button" class="xdel" data-xdel="'+i+'" aria-label="Убрать «'+esc(e.n)+'» из тренировки">✕</button>':'')
   +'</div>';
  var sub=it.origin==='swap'?'<div class="swapof">вместо: <s>'+esc(it.plan.n)+'</s><button type="button" class="linkbtn" data-unswap="'+i+'">↺ вернуть</button></div>':'';
- var meta='<div class="meta"><b>'+e.s+' × '+esc(e.r)+'</b> · отдых '+esc(e.rest)+(it.origin==='extra'?' · <span class="xtag">доп.</span>':'')+'</div>';
+ var meta='<div class="meta"><b>'+e.s+' × '+esc(e.r)+'</b> · отдых '+esc(e.rest)+(it.origin==='extra'?' · <span class="xtag">доп.</span>':'')+'</div>'
+  +(e.grip?'<div class="grip">Хват: '+esc(e.grip)+'</div>':'');
  var unit=isTime?'сек':'кг', unitR=isTime?'сек':'повт';
  var wPh=mode?LOAD_MODES[mode].ph:unit;
  var wAria=mode==='bw'?'дополнительный груз':(mode==='assist'?'помощь гравитрона':'вес');
