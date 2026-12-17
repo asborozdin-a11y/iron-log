@@ -1230,6 +1230,7 @@ function csvSplit(line){
  }
  out.push(cur);return out;
 }
+function csvDayId(pk,title){var D=(PACKS[pk]&&PACKS[pk].DAYS)||[];for(var i=0;i<D.length;i++)if(D[i].t===title)return D[i].id;return null;}
 function parseTrainCSV(text){
  var lines=text.split(/\r?\n/).filter(function(l){return l.trim()!=='';});
  if(lines.length<2)return [];
@@ -1244,9 +1245,13 @@ function parseTrainCSV(text){
    var yy=+dmy[2];if(yy<100)yy+=2000;
    var hm=(tm||'00:00').split(':');
    var ts=new Date(yy,+dmy[1]-1,+dmy[0],+hm[0]||0,+hm[1]||0).getTime();
-   var dayId=1;
-   for(var q=0;q<DAYS.length;q++){var tt=DAYS[q].t;if(tt===dayT||tt.indexOf(dayT)>=0||dayT.indexOf(tt)>=0){dayId=DAYS[q].id;break;}}
-   curS={_k:keyS,ts:ts,v:2,packId:(ME&&ME.pack)||'default',dayId:dayId,dayTitle:dayT,ex:[],cardio:null};
+   /* программа и день — по точному названию дня: сначала текущая программа, потом остальные
+      (в CSV одной персоны бывают тренировки разных программ, например «массонабор» и «мост A/B») */
+   var pk=(ME&&ME.pack)||'default', dayId=csvDayId(pk,dayT);
+   if(dayId===null)Object.keys(PACKS).some(function(p){var id=csvDayId(p,dayT);if(id!==null){pk=p;dayId=id;return true;}return false;});
+   if(dayId===null){pk=(ME&&ME.pack)||'default';dayId=1;
+    for(var q=0;q<DAYS.length;q++){var tt=DAYS[q].t;if(tt.indexOf(dayT)>=0||dayT.indexOf(tt)>=0){dayId=DAYS[q].id;break;}}}
+   curS={_k:keyS,ts:ts,v:2,packId:pk,dayId:dayId,dayTitle:dayT,ex:[],cardio:null};
    sessions.push(curS);curEx=null;
   }
   if(exName.indexOf('Кардио')===0){
@@ -1353,12 +1358,13 @@ function ghRestore(){
    if(!ses.length&&!mes.length){toast('[!] В ОБЛАКЕ ПУСТО');return;}
    if(!confirm('Восстановить из облака: тренировок '+ses.length+', замеров '+mes.length+'. Локальные записи не удаляются — будет слияние.'))return;
    var localSessionKeys={};
-   S.sessions.forEach(function(x){localSessionKeys[x.dayId+'|'+Math.floor(x.ts/60000)]=true;});
+   /* дубликат = та же минута начала: dayId из CSV может не совпасть с локальным, если программа сменилась */
+   S.sessions.forEach(function(x){localSessionKeys[Math.floor(x.ts/60000)]=true;});
    var localMeasureDates={};
    S.measures.forEach(function(x){localMeasureDates[x.date]=true;});
    var addS=0,addM=0;
    ses.forEach(function(s){
-    var key=s.dayId+'|'+Math.floor(s.ts/60000);
+    var key=Math.floor(s.ts/60000);
     if(localSessionKeys[key])return;
     localSessionKeys[key]=true;
     S.sessions.push(s);addS++;
