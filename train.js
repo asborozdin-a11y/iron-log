@@ -840,6 +840,8 @@ function renderTrain(opts){
  WL=buildWL(d,readDraft());WL.day=cur;
  var dm=draftModes();
  var html='';
+ var cy=cycleInfo();
+ html+=cycleBar(d,cy);
  if(d.rules){
   html+='<div class="ex ss"><h3>'+esc(d.rulesTitle||'Правила безопасности')+'</h3>';
   for(var r=0;r<d.rules.length;r++)html+='<div class="note">• '+esc(d.rules[r])+'</div>';
@@ -868,6 +870,65 @@ function renderTrain(opts){
  if(restored&&!opts.quiet){draftPlate();}
  else if(plate&&!restored){plate.remove();}
  journal();
+}
+
+/* ==== ЦИКЛ И ПОДСКАЗКА ПРОГРЕССИИ (только программы с CYCLE) ====
+   Неделя цикла — от первой тренировки в программе. Подсказка — у упражнений с топ-сетом (в повторах «6–8 / 8–10»):
+   прошлый топ-сет (подход 1) на верхней границе диапазона ±1 → «прибавь вес», иначе «оставь вес». */
+function cycleInfo(){
+ var pk=PACKS[(ME&&ME.pack)||'default'];var cy=pk&&pk.CYCLE;if(!cy||!cy.length)return null;
+ var first=null;
+ S.sessions.forEach(function(s){if(inPack(s)&&(first===null||s.ts<first))first=s.ts;});
+ var w=0;
+ if(first!==null){
+  var d0=new Date(first);d0.setHours(0,0,0,0);var t=new Date();t.setHours(0,0,0,0);
+  w=Math.floor(Math.max(0,Math.round((t-d0)/864e5))/7)%cy.length;
+ }
+ return {week:w+1,n:cy.length,rpe:cy[w].rpe,deload:!!cy[w].deload};
+}
+/* верхняя граница диапазона топ-сета: «6–8 / 8–10» → 8; без «/» — не топ-сет */
+function topUpper(e){
+ var r=String(e&&e.r||'');if(r.indexOf('/')<0)return null;
+ var m=r.split('/')[0].match(/(\d+)\s*[–-]\s*(\d+)/)||r.split('/')[0].match(/(\d+)/);
+ return m?+(m[2]||m[1]):null;
+}
+/* топ-сеты упражнения по порядку тренировок (в этой программе) */
+function topSeries(key){
+ var out=[];
+ S.sessions.filter(inPack).sort(function(a,b){return a.ts-b.ts;}).forEach(function(s){
+  (s.ex||[]).forEach(function(x){
+   if(x.key!==key||!x.sets||!x.sets[0])return;
+   var st=x.sets[0];if(st[0]===''||!(+st[1]>0))return;
+   out.push({w:+st[0],r:+st[1],ts:s.ts});
+  });
+ });
+ return out;
+}
+function progHint(e,key,cy){
+ if(!cy||cy.deload)return '';
+ var up=topUpper(e);if(!up)return '';
+ var ser=topSeries(key);if(!ser.length)return '';
+ var L=ser[ser.length-1];
+ var go=L.r>=up-1;
+ return '<div class="proghint'+(go?' up':'')+'">Прошлый топ-сет: '+fmtKg(L.w)+' кг × '+L.r+' — '
+  +(go?'<b>прибавь вес</b>':'<b>оставь вес</b>, добери до '+up)+'</div>';
+}
+/* топ-сет падает 2 тренировки подряд (по e1RM): три последних — каждый ниже предыдущего */
+function dropping(key){
+ var s=topSeries(key);if(s.length<3)return false;
+ var a=e1rm(s[s.length-3].w,s[s.length-3].r),b=e1rm(s[s.length-2].w,s[s.length-2].r),c=e1rm(s[s.length-1].w,s[s.length-1].r);
+ return b<a&&c<b;
+}
+function cycleBar(d,cy){
+ if(!cy)return '';
+ var h='<div class="cyclebar'+(cy.deload?' deload':'')+'">'+(cy.deload
+  ?'<b>Неделя '+cy.week+' из '+cy.n+' — разгрузка:</b> топ-сет RPE '+esc(cy.rpe)+', без бэк-офф и майо'
+  :'<b>Неделя '+cy.week+' из '+cy.n+'</b> · топ-сет RPE '+esc(cy.rpe))+'</div>';
+ if(!cy.deload){
+  var drop=[];WL.forEach(function(it){if(topUpper(it.def)&&dropping(it.key))drop.push(it.def.n);});
+  if(drop.length)h+='<div class="cyclebar warn">Топ-сет падает 2 тренировки подряд: '+esc(drop.join(', '))+'. По правилам — разгрузка досрочно</div>';
+ }
+ return h;
 }
 
 /* одна карточка: упражнение плана, замена или дополнительное */
@@ -951,6 +1012,7 @@ function cardHTML(i,it,prev,dm){
   +sub+meta
   +modeBox(i,e,mode)
   +prline
+  +progHint(e,key,cycleInfo())
   +(e.note?'<div class="note">'+esc(e.note)+'</div>':'')
   +'<div class="ex-btns">'+btns+'</div>'
   +swapUI

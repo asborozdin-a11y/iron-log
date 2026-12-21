@@ -711,3 +711,9 @@ body.set-open #tabs{transform:translateY(130%);opacity:0;pointer-events:none}
 .meal-total{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:-4px 0 16px;padding:10px 14px;border:1px dashed var(--line);border-radius:10px;font:500 14px/1.4 var(--font-display)}
 .meal-total b{font:600 13px/1.4 var(--font-data)}
 .meal.tips li{display:block;line-height:1.5}
+.cyclebar{margin:0 0 10px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);font:500 14px/1.45 var(--font-display);color:var(--txt)}
+.cyclebar.deload{border-color:var(--amber)}
+.cyclebar.warn{border-color:var(--amber);color:var(--amber)}
+.proghint{margin:4px 0 2px;font-size:13.5px;line-height:1.45;color:var(--mut)}
+.proghint b{color:var(--txt);font-weight:600}
+.proghint.up b{color:var(--green,#37e26b)}
