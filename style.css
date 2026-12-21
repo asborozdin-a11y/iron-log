@@ -703,3 +703,4 @@ body.set-open #tabs{transform:translateY(130%);opacity:0;pointer-events:none}
 
 /* хват — отдельной строкой под схемой подходов */
 .grip{margin-top:4px;font-size:13px;line-height:1.4;color:var(--mut)}
+.modebox>.modehint:first-child{margin-top:0}

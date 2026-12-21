@@ -15,8 +15,8 @@ function fmtKg(v){return String(Math.round(v*10)/10).replace('.',',')}
 
 /* ==== РЕЖИМ НАГРУЗКИ: выбор, история ==== */
 var exModeSel={};                     /* выбор в текущем сеансе: ключ упражнения → режим */
-/* старые записи без mode считаем «блоком»: там вводили вес на стеке */
-function recMode(rec){return isLoadMode(rec&&rec.mode)?rec.mode:'stack'}
+/* старые записи без mode: упражнения с гантелями — «гантели» (вес одной), остальные — «блок» */
+function recMode(rec){return isLoadMode(rec&&rec.mode)?rec.mode:(rec&&isPairDb(rec.name)?'db2':'stack')}
 function draftModes(){
  var out={};
  var d=readDraft();
@@ -51,12 +51,14 @@ function modeFor(e,dm){
 function cardMode(i){var c=document.querySelector('#workout .ex[data-e="'+i+'"]');return c&&isLoadMode(c.dataset.mode)?c.dataset.mode:null}
 function modeBox(i,e,m){
  var modes=exModes(e);if(!modes||!m)return '';
- var seg='<div class="modeseg" role="radiogroup" aria-label="Режим нагрузки">';
+ /* один режим (гантели без выбора) — без переключателя, только подсказка */
+ var seg=modes.length<2?'':'<div class="modeseg" role="radiogroup" aria-label="Режим нагрузки">';
  for(var j=0;j<modes.length;j++){
   var on=modes[j]===m;
+  if(modes.length<2)break;
   seg+='<button type="button" role="radio" aria-checked="'+on+'" tabindex="'+(on?0:-1)+'" data-e="'+i+'" data-m="'+modes[j]+'">'+LOAD_MODES[modes[j]].label+'</button>';
  }
- seg+='</div>';
+ if(modes.length>1)seg+='</div>';
  var hint='<div class="modehint">'+LOAD_MODES[m].hint+'</div>';
  var bwRow='';
  if(needsBW(m)){
@@ -133,7 +135,7 @@ function buildWL(d,draft){
   var sw=typeof swaps[pk]==='string'?cleanName(swaps[pk]):'';
   if(sw&&exKey(sw)!==pk){
    /* схема подходов, отдых и суперсет — из плана: заменили снаряд, а не тренировку */
-   var kind=exModes({n:sw})?'bodyweight':(e.kind||'weight');
+   var kind=weightInCard(exModes({n:sw}))?'bodyweight':(e.kind||'weight');
    out.push({origin:'swap',def:{n:sw,s:e.s,r:e.r,rest:e.rest,note:'',sup:e.sup,kind:kind},plan:e,planKey:pk,key:exKey(sw)});
    used[exKey(sw)]=1;
   }else{out.push({origin:'plan',def:e,planKey:pk,key:pk});used[pk]=1;}
@@ -144,7 +146,7 @@ function buildWL(d,draft){
   var k=exKey(nm);if(used[k])return;used[k]=1;
   var s=Math.min(10,Math.max(1,parseInt(x.s,10)||3));
   var r=Math.min(100,Math.max(1,parseInt(x.r,10)||10));
-  out.push({origin:'extra',def:{n:nm,s:s,r:String(r),rest:EXTRA_REST,note:'',kind:exModes({n:nm})?'bodyweight':'weight'},key:k});
+  out.push({origin:'extra',def:{n:nm,s:s,r:String(r),rest:EXTRA_REST,note:'',kind:weightInCard(exModes({n:nm}))?'bodyweight':'weight'},key:k});
  });
  return out;
 }
@@ -271,10 +273,10 @@ function xfErr(msg,focusId){
 }
 function xfModeHint(){
  var nm=cleanName(xfVal('xf-name'));
- var modes=nm?exModes({n:nm}):null;
+ var modes=nm?exModes({n:nm}):null, inCard=weightInCard(modes);
  var wrap=document.getElementById('xf-wwrap'), hint=document.getElementById('xf-hint');
- if(wrap)wrap.hidden=!!modes;
- if(hint)hint.textContent=modes?'Вес для этого упражнения задаётся в карточке: свой вес + / гравитрон / блок.':'';
+ if(wrap)wrap.hidden=inCard;
+ if(hint)hint.textContent=inCard?'Вес для этого упражнения задаётся в карточке: свой вес + / гравитрон / блок.':(modes&&modes[0]==='db2'?'Вес одной гантели.':'');
 }
 function openExtra(){
  var f=document.getElementById('xform'),b=document.querySelector('[data-xopen]');if(!f)return;
@@ -295,7 +297,7 @@ function prefillExtra(name){
   var st=lastStats(h.rec);
   if(st.cnt)document.getElementById('xf-s').value=Math.min(10,st.cnt);
   if(st.reps!=='')document.getElementById('xf-r').value=st.reps;
-  if(st.top!==null&&!isLoadMode(h.rec.mode))document.getElementById('xf-w').value=st.top;
+  if(st.top!==null&&!needsBW(h.rec.mode))document.getElementById('xf-w').value=st.top;
  }
  xfModeHint();
  document.getElementById('xf-sg').innerHTML='';
@@ -305,13 +307,13 @@ function addExtra(){
  var nm=cleanName(xfVal('xf-name'));
  var s=parseInt(xfVal('xf-s'),10), r=parseInt(xfVal('xf-r'),10);
  var wRaw=String(xfVal('xf-w')).replace(',','.'), w=wRaw===''?'':+wRaw;
- var modes=exModes({n:nm});
+ var modes=exModes({n:nm}), inCard=weightInCard(modes);
  if(nm.length<2)return xfErr('Впиши название упражнения','xf-name');
  if(wlExclude(-1)[exKey(nm)])return xfErr('Это упражнение уже есть в тренировке','xf-name');
  if(WL.filter(function(it){return it.origin==='extra';}).length>=EXTRA_MAX)return xfErr('Не больше '+EXTRA_MAX+' дополнительных упражнений');
  if(!(s>=1&&s<=10))return xfErr('Подходов: от 1 до 10','xf-s');
  if(!(r>=1&&r<=100))return xfErr('Повторов: от 1 до 100','xf-r');
- if(!modes){
+ if(!inCard){
   if(w==='')return xfErr('Укажи вес (0 — если без веса)','xf-w');
   if(!(w>=0&&w<=500))return xfErr('Вес: от 0 до 500 кг','xf-w');
  }
@@ -320,7 +322,7 @@ function addExtra(){
  if(!Array.isArray(dr.extras))dr.extras=[];
  if(!Array.isArray(dr.ex))dr.ex=[];
  dr.extras.push({name:nm,s:s,r:r});
- var sets=[];for(var k=0;k<s;k++)sets.push([modes?'':String(w),String(r),0,0]);
+ var sets=[];for(var k=0;k<s;k++)sets.push([inCard?'':String(w),String(r),0,0]);
  dr.ex=dr.ex.filter(function(x){return x&&x.key!==exKey(nm);});
  dr.ex.push({key:exKey(nm),sets:sets});
  if(!writeDraft(dr))return;
@@ -399,7 +401,7 @@ document.addEventListener('keydown',function(e){
    «пом. 35 × 12 = 51 кг» помещается в строку на 360 px, «пом. 35 кг × 12 повт = 51 кг» — нет */
 function setValsText(e,mode,wv,rv){
  if((e.kind||'weight')==='time')return rv!==''?rv+' сек':'—';
- if(!mode)return (wv!==''?wv+' кг':'—')+' × '+(rv!==''?rv+' повт':'—');
+ if(!mode||mode==='db2')return (wv!==''?wv+' кг':'—')+' × '+(rv!==''?rv+' повт':'—');
  var rTxt=rv!==''?rv:'—';
  var empty=mode==='bw'?(wv===''&&rv===''):wv==='';
  var t;
@@ -787,7 +789,7 @@ function topSet(rec){
  for(var k=0;k<sets.length;k++){
   var st=sets[k];
   if(!setCounts(rec,st))continue;
-  if(!m&&st[0]==='')continue;
+  if((!m||m==='db2'||m==='stack')&&st[0]==='')continue;
   if(m==='assist'&&!(+st[1]>0))continue;
   var w=st[0]===''?0:(+st[0]||0);
   var sc=m==='assist'?-w:w;
@@ -819,7 +821,7 @@ function exStats(key,mode){
 function prText(b,mode){
  var dt=new Date(b.ts).toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'});
  var reps=(b.r!==''&&b.r!==undefined)?b.r:'–';
- var hasL=b.L!==null&&b.L!==undefined&&mode&&mode!=='stack';
+ var hasL=b.L!==null&&b.L!==undefined&&(mode==='bw'||mode==='assist');
  var tail=hasL?' ('+fmtKg(b.L)+' кг)':'';
  if(mode==='bw')return 'PR <b>'+(b.w>0?'+'+fmtKg(b.w)+' кг':'свой вес')+'</b>'+tail+' × '+reps+' · '+dt+(hasL?' · e1RM ≈ '+e1rm(b.L,b.r):'');
  if(mode==='assist')return 'PR помощь <b>'+fmtKg(b.w)+' кг</b>'+tail+' × '+reps+' · '+dt;
@@ -915,7 +917,7 @@ function cardHTML(i,it,prev,dm){
   +(e.grip?'<div class="grip">Хват: '+esc(e.grip)+'</div>':'');
  var unit=isTime?'сек':'кг', unitR=isTime?'сек':'повт';
  var wPh=mode?LOAD_MODES[mode].ph:unit;
- var wAria=mode==='bw'?'дополнительный груз':(mode==='assist'?'помощь гравитрона':'вес');
+ var wAria=mode==='bw'?'дополнительный груз':(mode==='assist'?'помощь гравитрона':(mode==='db2'?'вес одной гантели':'вес'));
  var sets='';
  for(var k=0;k<e.s;k++){
   var p=['',''];
@@ -1058,7 +1060,7 @@ function save(){
    return;
   }
   /* в заменах и дополнительных весовых упражнениях вес обязателен: иначе подход с повторами молча потерял бы вес */
-  if(bx.origin&&!bx.mode&&bx._kind==='weight'){
+  if(bx.origin&&!needsBW(bx.mode)&&bx._kind==='weight'){
    for(var b2=0;b2<bx.sets.length;b2++){
     if(bx.sets[b2][1]!==''&&bx.sets[b2][0]===''){
      toast('[!] УКАЖИ ВЕС: '+bx.name.toUpperCase()+', ПОДХОД '+(b2+1)+' (0 — БЕЗ ВЕСА)');
@@ -1144,7 +1146,7 @@ function journal(){
    var tag='';
    if(ex.origin==='swap'&&ex.swapOf)tag+='<i class="mtag sw">вместо: '+esc(ex.swapOf.name)+'</i>';
    if(ex.origin==='extra')tag+='<i class="mtag xt">доп.</i>';
-   if(isLoadMode(ex.mode))tag+='<i class="mtag">'+LOAD_MODES[ex.mode].short+(needsBW(ex.mode)&&ex.bw?' · вес '+fmtKg(ex.bw):'')+'</i>';
+   if(isLoadMode(ex.mode)&&ex.mode!=='db2')tag+='<i class="mtag">'+LOAD_MODES[ex.mode].short+(needsBW(ex.mode)&&ex.bw?' · вес '+fmtKg(ex.bw):'')+'</i>';
    if(str)rows+='<li><span class="n">'+esc(ex.name)+tag+'</span><span class="w">'+esc(str)+'</span></li>';
   }
   var c='';

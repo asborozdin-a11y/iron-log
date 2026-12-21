@@ -343,20 +343,27 @@ function nextDayId(){
      bw     — свой вес + отягощение: нагрузка = вес тела + число (пусто = без отягощения)
      assist — гравитрон: нагрузка = вес тела − помощь (меньше помощи = прогресс)
      stack  — блок/тренажёр: нагрузка = вес на стеке
-   Запись без mode — как раньше: число = вес снаряда. */
+     db2    — две гантели: в поле вес ОДНОЙ гантели, нагрузка = ×2 (жим, махи, выпады с гантелями)
+   Запись без mode — как раньше: число = вес снаряда; у упражнений «с гантелями» старые записи читаются как db2. */
 const LOAD_MODES={
  bw:    {label:'Свой вес +', short:'свой вес', ph:'+кг',    step:2.5, hint:'в поле — дополнительный груз; пусто = без отягощения'},
  assist:{label:'Гравитрон',  short:'гравитрон',ph:'помощь', step:5,   hint:'в поле — вес помощи на стеке; меньше помощи = прогресс'},
- stack: {label:'Блок',       short:'блок',     ph:'кг',     step:5,   hint:'в поле — вес на стеке тренажёра'}
+ stack: {label:'Блок',       short:'блок',     ph:'кг',     step:5,   hint:'в поле — вес на стеке тренажёра'},
+ db2:   {label:'Гантели',    short:'гантели',  ph:'1 шт',   step:2,   hint:'в поле — вес одной гантели; в тоннаж идёт ×2'}
 };
-function isLoadMode(m){return m==='bw'||m==='assist'||m==='stack'}
+function isLoadMode(m){return m==='bw'||m==='assist'||m==='stack'||m==='db2'}
+/* упражнение с двумя гантелями — по названию; «одной рукой» и «одной гантелью» — нет */
+function isPairDb(name){var t=String(name||'');return /гантел/i.test(t)&&!/одн(ой|у) рук|одн(ой|у) гантел|гантели одной/i.test(t)}
 /* режимы упражнения: явно из data.js (modes) или по названию */
 function exModes(e){
  if(e&&Array.isArray(e.modes)){const m=e.modes.filter(isLoadMode);if(m.length)return m;}
  if(e&&e.kind!=='time'&&/подтяг|брус/i.test(e.n||''))return ['bw','assist','stack'];
+ if(e&&e.kind!=='time'&&isPairDb(e.n))return /блок/i.test(e.n)?['db2','stack']:['db2'];
  return null;
 }
 function needsBW(m){return m==='bw'||m==='assist'}
+/* вес задаётся в карточке (свой вес / гравитрон), а не в форме «доп.» */
+function weightInCard(modes){return !!modes&&modes.some(needsBW)}
 /* подход засчитан: в «свой вес» хватает повторов; на гравитроне и блоке нужно число; без режима — как раньше */
 function setCounts(ex,set){
  if(!Array.isArray(set))return false;
@@ -367,7 +374,8 @@ function setCounts(ex,set){
 /* фактическая нагрузка подхода в кг; null — посчитать нельзя (нет веса тела) */
 function effLoad(ex,set){
  const w=(set&&set[0]!=='')?(+set[0]||0):0;
- const m=ex&&ex.mode;
+ const m=ex&&(ex.mode||(isPairDb(ex.name||ex.n)?'db2':null));
+ if(m==='db2')return Math.round(w*2*10)/10;
  if(m==='bw'){const b=+ex.bw;return b>0?Math.round((b+w)*10)/10:null;}
  if(m==='assist'){const b=+ex.bw;return b>0?Math.max(0,Math.round((b-w)*10)/10):null;}
  return w;
