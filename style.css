@@ -704,3 +704,10 @@ body.set-open #tabs{transform:translateY(130%);opacity:0;pointer-events:none}
 /* хват — отдельной строкой под схемой подходов */
 .grip{margin-top:4px;font-size:13px;line-height:1.4;color:var(--mut)}
 .modebox>.modehint:first-child{margin-top:0}
+.meal h3{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.meal h3 .kb{font:500 12px/1.3 var(--font-data);color:var(--mut2);white-space:nowrap}
+.meal-head{font:700 13px/1.3 var(--font-data);letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:4px 0 8px}
+.food-intro{font-size:14px;line-height:1.5;color:var(--note);margin:0 0 12px}
+.meal-total{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:-4px 0 16px;padding:10px 14px;border:1px dashed var(--line);border-radius:10px;font:500 14px/1.4 var(--font-display)}
+.meal-total b{font:600 13px/1.4 var(--font-data)}
+.meal.tips li{display:block;line-height:1.5}
