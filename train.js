@@ -873,8 +873,9 @@ function renderTrain(opts){
 }
 
 /* ==== ЦИКЛ И ПОДСКАЗКА ПРОГРЕССИИ (только программы с CYCLE) ====
-   Неделя цикла — от первой тренировки в программе. Подсказка — у упражнений с топ-сетом (в повторах «6–8 / 8–10»):
-   прошлый топ-сет (подход 1) на верхней границе диапазона ±1 → «прибавь вес», иначе «оставь вес». */
+   Неделя цикла — от первой тренировки в программе. Подсказка по верхней границе диапазона повторов ±1:
+   у упражнений с топ-сетом («6–8 / 8–10») смотрим подход 1, у остальных («8–10», «12–20») — последний подход.
+   На гравитроне прогресс — меньше помощи, поэтому там «убавь помощь». */
 function cycleInfo(){
  var pk=PACKS[(ME&&ME.pack)||'default'];var cy=pk&&pk.CYCLE;if(!cy||!cy.length)return null;
  var first=null;
@@ -904,14 +905,29 @@ function topSeries(key){
  });
  return out;
 }
-function progHint(e,key,cy){
- if(!cy||cy.deload)return '';
- var up=topUpper(e);if(!up)return '';
- var ser=topSeries(key);if(!ser.length)return '';
- var L=ser[ser.length-1];
- var go=L.r>=up-1;
- return '<div class="proghint'+(go?' up':'')+'">Прошлый топ-сет: '+fmtKg(L.w)+' кг × '+L.r+' — '
-  +(go?'<b>прибавь вес</b>':'<b>оставь вес</b>, добери до '+up)+'</div>';
+/* верхняя граница диапазона: «8–10» → 10, «8–12 на ногу» → 12, «12» → 12 */
+function repUpper(e){
+ var r=String(e&&e.r||'');var m=r.match(/(\d+)\s*[–-]\s*(\d+)/)||r.match(/(\d+)/);
+ return m?+(m[2]||m[1]):null;
+}
+function progHint(e,key,cy,mode){
+ if(!cy||cy.deload||(e.kind||'weight')==='time')return '';
+ var up=topUpper(e), w, r, lab;
+ if(up){
+  var ser=topSeries(key);if(!ser.length)return '';
+  var T=ser[ser.length-1];w=T.w;r=T.r;lab='Прошлый топ-сет';
+ }else{
+  up=repUpper(e);if(!up)return '';
+  var rec=lastRecFor(key,mode||null);if(!rec||!rec.sets)return '';
+  var last=null;
+  for(var k=rec.sets.length-1;k>=0;k--){var st=rec.sets[k];if(st&&+st[1]>0&&(st[0]!==''||mode==='bw')){last=st;break;}}
+  if(!last)return '';
+  w=last[0]===''?0:+last[0];r=+last[1];lab='Последний подход';
+ }
+ var go=r>=up-1;
+ var wt=mode==='assist'?'пом. '+fmtKg(w)+' кг':mode==='bw'?(w>0?'+'+fmtKg(w)+' кг':'свой вес'):fmtKg(w)+' кг';
+ var act=mode==='assist'?(go?'<b>убавь помощь</b>':'<b>оставь помощь</b>, добери до '+up):(go?'<b>прибавь вес</b>':'<b>оставь вес</b>, добери до '+up);
+ return '<div class="proghint'+(go?' up':'')+'">'+lab+': '+wt+' × '+r+' — '+act+'</div>';
 }
 /* топ-сет падает 2 тренировки подряд (по e1RM): три последних — каждый ниже предыдущего */
 function dropping(key){
@@ -1012,7 +1028,7 @@ function cardHTML(i,it,prev,dm){
   +sub+meta
   +modeBox(i,e,mode)
   +prline
-  +progHint(e,key,cycleInfo())
+  +progHint(e,key,cycleInfo(),mode)
   +(e.note?'<div class="note">'+esc(e.note)+'</div>':'')
   +'<div class="ex-btns">'+btns+'</div>'
   +swapUI
