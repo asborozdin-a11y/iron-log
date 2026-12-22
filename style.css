@@ -717,3 +717,22 @@ body.set-open #tabs{transform:translateY(130%);opacity:0;pointer-events:none}
 .proghint{margin:4px 0 2px;font-size:13.5px;line-height:1.45;color:var(--mut)}
 .proghint b{color:var(--txt);font-weight:600}
 .proghint.up b{color:var(--green,#37e26b)}
+/* добавленный подход: пунктир, метка «доп.», крестик у последнего */
+.srow.compact.xset{border-style:dashed;border-color:var(--cyan)}
+.srow.compact .settag{font:500 11px/1 var(--font-display);color:var(--cyan);border:1px solid var(--cyan);border-radius:6px;padding:3px 6px}
+.srow.compact .setdel{min-width:32px;min-height:32px;padding:0;border:0;background:none;color:var(--mut);font-size:16px;cursor:pointer}
+.addset{display:block;width:100%;min-height:44px;margin-top:8px;border:1px dashed var(--field-line);border-radius:10px;background:none;color:var(--mut);font:500 14px/1 var(--font-display);cursor:pointer}
+.addset:active{background:var(--ghost-1)}
+/* своя заметка */
+.cmtbox{margin-top:8px}
+.cmtbox textarea{width:100%;box-sizing:border-box;min-height:56px;resize:vertical;font:400 14px/1.45 var(--font-display);color:var(--txt);background:var(--ghost-1);border:1px solid var(--field-line);border-radius:8px;padding:8px 10px}
+.prevcmt{margin:8px 0 2px;padding:6px 10px;border-left:3px solid var(--amber);background:var(--ghost-1);font-size:13.5px;line-height:1.45;color:var(--txt)}
+.prevcmt span{display:block;font-size:11px;color:var(--amber);margin-bottom:2px}
+.ses li.cmt{display:block;padding-left:10px;border-left:3px solid var(--cyan);font-size:13px;line-height:1.45;color:var(--mut)}
+.ex-btns .copybtn.cmtbtn{flex:0 0 auto;min-width:44px;font-size:15px;padding:0 10px}
+.ex-btns .copybtn.cmtbtn[aria-expanded="true"]{color:var(--cyan);border-color:var(--cyan)}
+.srow.compact.xset{gap:6px}
+.srow.compact.xset .set-vals{white-space:nowrap;min-width:0}
+.srow.compact .settag{font-size:10px;padding:2px 4px}
+.srow.compact .setdel{min-width:28px}
+.srow.compact .setdel{min-width:36px;min-height:36px}

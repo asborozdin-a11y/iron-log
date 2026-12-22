@@ -148,7 +148,60 @@ function buildWL(d,draft){
   var r=Math.min(100,Math.max(1,parseInt(x.r,10)||10));
   out.push({origin:'extra',def:{n:nm,s:s,r:String(r),rest:EXTRA_REST,note:'',kind:weightInCard(exModes({n:nm}))?'bodyweight':'weight'},key:k});
  });
+ /* ПРАВИЛО (все программы): подходы сверх плана и своя заметка к упражнению живут в черновике до сохранения */
+ var adds=(draft&&draft.addSets&&typeof draft.addSets==='object')?draft.addSets:{};
+ var cmts=(draft&&draft.cmts&&typeof draft.cmts==='object')?draft.cmts:{};
+ out.forEach(function(it){
+  it.addN=Math.max(0,Math.min(SET_MAX-it.def.s,parseInt(adds[it.key],10)||0));
+  it.cmt=typeof cmts[it.key]==='string'?cmts[it.key].slice(0,CMT_MAX):'';
+ });
  return out;
+}
+var SET_MAX=10, CMT_MAX=200;
+/* подходов на экране: по плану + добавленные */
+function nSets(it){return it.def.s+(it.addN||0)}
+function addSet(i){
+ var it=WL[i];if(!it||nSets(it)>=SET_MAX)return;
+ saveDraft();
+ var dr=readDraft()||{ex:[]};dr.day=cur;
+ if(!dr.addSets||typeof dr.addSets!=='object')dr.addSets={};
+ dr.addSets[it.key]=(it.addN||0)+1;
+ if(!dr.ts)dr.ts=Date.now();
+ if(!writeDraft(dr))return;
+ var y=scrollY;renderTrain({quiet:true});scrollTo(0,y);
+ haptic(25);
+ var k=nSets(WL[i])-1;
+ var box=openSetBox(i,k);
+ if(box)setTimeout(function(){var f=box.querySelector('input[data-f="w"]')||box.querySelector('input[data-f="r"]');if(f)focusSel(f);},80);
+}
+function delSet(i){
+ var it=WL[i];if(!it||!it.addN)return;
+ saveDraft();
+ var dr=readDraft()||{ex:[]};dr.day=cur;
+ if(!dr.addSets||typeof dr.addSets!=='object')dr.addSets={};
+ dr.addSets[it.key]=it.addN-1;
+ if(!dr.addSets[it.key])delete dr.addSets[it.key];
+ /* числа убранного подхода не возвращаются при следующем «+ подход» */
+ if(Array.isArray(dr.ex))dr.ex.forEach(function(x){if(x&&x.key===it.key&&Array.isArray(x.sets))x.sets=x.sets.slice(0,nSets(it)-1);});
+ if(!writeDraft(dr))return;
+ var y=scrollY;renderTrain({quiet:true});scrollTo(0,y);
+ haptic(25);toast('ПОДХОД УБРАН');
+}
+function toggleCmt(i){
+ var box=document.getElementById('cmtbox-'+i), b=document.querySelector('[data-cmtopen="'+i+'"]');
+ if(!box)return;
+ box.hidden=!box.hidden;
+ if(b)b.setAttribute('aria-expanded',box.hidden?'false':'true');
+ if(!box.hidden){var ta=box.querySelector('textarea');if(ta)ta.focus();}
+}
+/* своя заметка с последней тренировки этого упражнения (в этой программе) */
+function lastCmt(key){
+ var list=S.sessions.filter(inPack).sort(function(a,b){return b.ts-a.ts;});
+ for(var n=0;n<list.length;n++){
+  var exs=list[n].ex||[];
+  for(var j=0;j<exs.length;j++)if(exs[j].key===key)return exs[j].cmt?{t:exs[j].cmt,ts:list[n].ts}:null;
+ }
+ return null;
 }
 /* что делали вместо этого упражнения плана в прошлый раз; null — делали по плану */
 function lastSwapFor(planKey){
@@ -359,6 +412,9 @@ document.addEventListener('click',function(e){
  if((b=t.closest('[data-xcancel]')))return closeExtra();
  if((b=t.closest('[data-xadd]')))return addExtra();
  if((b=t.closest('[data-xdel]')))return removeExtra(+b.dataset.xdel);
+ if((b=t.closest('[data-addset]')))return addSet(+b.dataset.addset);
+ if((b=t.closest('[data-delset]'))){e.stopPropagation();return delSet(+b.dataset.delset);}
+ if((b=t.closest('[data-cmtopen]')))return toggleCmt(+b.dataset.cmtopen);
  if((b=t.closest('.xs-b'))){
   var inp=document.getElementById(b.dataset.t);if(!inp)return;
   var st=+b.dataset.step, mn=+inp.min, mx=+inp.max;
@@ -423,10 +479,14 @@ function DRAFT_KEY(){return ME?('ironlog_draft_'+ME.id+'_'+cur):'ironlog_draft_x
 function saveDraft(){
  if(!ME||!WL.length||WL.day!==cur)return;
  try{
-  var data=[], swaps={}, extras=[];
+  var data=[], swaps={}, extras=[], addSets={}, cmts={};
   for(var i=0;i<WL.length;i++){
    var it=WL[i], row=[];
-   for(var k=0;k<it.def.s;k++){
+   if(it.addN)addSets[it.key]=it.addN;
+   var ta=document.getElementById('cmt-'+i);
+   var cv=ta?ta.value.slice(0,CMT_MAX):(it.cmt||'');
+   if(cv.trim())cmts[it.key]=cv;
+   for(var k=0;k<nSets(it);k++){
     var w=document.querySelector('input[data-e="'+i+'"][data-s="'+k+'"][data-f="w"]');
     var r=document.querySelector('input[data-e="'+i+'"][data-s="'+k+'"][data-f="r"]');
     /* 3-й/4-й элементы: поле унаследовано от прошлой тренировки и не правилось руками */
@@ -442,7 +502,7 @@ function saveDraft(){
   }
   var ckDone=document.getElementById('ck-done'), ckMin=document.getElementById('ck-min');
   /* руками ничего не менялось (только подставлены прошлые значения), нет замен и доп. упражнений — черновика нет */
-  var touched=Object.keys(swaps).length>0||extras.length>0;
+  var touched=Object.keys(swaps).length>0||extras.length>0||Object.keys(addSets).length>0||Object.keys(cmts).length>0;
   for(var q2=0;q2<data.length&&!touched;q2++){for(var k2=0;k2<data[q2].sets.length;k2++){var sp=data[q2].sets[k2];if((sp[0]!==''&&sp[2]!==1)||(sp[1]!==''&&sp[3]!==1)||sp[4]===1){touched=true;break;}}}
   if(ckDone&&ckDone.checked!==(ckDone.dataset.def==='1'))touched=true;
   if(ckMin&&ckMin.value!=='')touched=true;
@@ -453,7 +513,7 @@ function saveDraft(){
   if(old&&Array.isArray(old.ex))old.ex.filter(function(x){return x&&x.key&&!onScreen[x.key]&&Array.isArray(x.sets);}).slice(-20).forEach(function(x){data.push(x);});
   /* ts - момент последней правки: от него считается напоминание «не забыли сохранить»;
      def - значение галочки кардио по умолчанию (подставлено из прошлой тренировки), чтобы отличать его от вашего нажатия */
-  var payload={ex:data, swaps:swaps, extras:extras, day:cur, ts:Date.now(), cardio:{done:ckDone?ckDone.checked:false, min:ckMin?ckMin.value:'', def:ckDone?ckDone.dataset.def==='1':false}};
+  var payload={ex:data, swaps:swaps, extras:extras, addSets:addSets, cmts:cmts, day:cur, ts:Date.now(), cardio:{done:ckDone?ckDone.checked:false, min:ckMin?ckMin.value:'', def:ckDone?ckDone.dataset.def==='1':false}};
   try{
    var prev=readDraft();
    /* содержимое не менялось (сохранение при выходе из приложения): не сбрасываем метку времени и счётчик напоминаний */
@@ -515,7 +575,7 @@ function dropDraftAndRender(){dropDraft();renderTrain();toast('ЧЕРНОВИК 
 document.addEventListener('click',function(e){
  var lab=e.target&&e.target.closest?e.target.closest('.srow.expanded.open .lab'):null;
  if(lab){setSetOpen(lab.closest('.srow.expanded'),false);return;}
- if(e.target&&e.target.closest&&e.target.closest('.set-ok'))return;
+ if(e.target&&e.target.closest&&e.target.closest('.set-ok,.setdel'))return;
  var row=e.target&&e.target.closest?e.target.closest('.srow.compact'):null;
  if(!row)return;
  var box=row.nextElementSibling;
@@ -579,7 +639,7 @@ function refreshCompactRow(i,k){
  if(sv)sv.textContent=setValsText(e,cardMode(i),w?w.value:'',r?r.value:'');
 }
 function refreshAllCompacts(){
- for(var i=0;i<WL.length;i++){for(var k=0;k<WL[i].def.s;k++)refreshCompactRow(i,k);}
+ for(var i=0;i<WL.length;i++){for(var k=0;k<nSets(WL[i]);k++)refreshCompactRow(i,k);}
 }
 
 /* ==== СТЕППЕРЫ ==== */
@@ -620,7 +680,7 @@ function goNextSet(box){
  var e=+box.dataset.e,k=+box.dataset.s;
  if(!WL[e]||!WL[e].def)return; /* WL - список упражнений на экране: план + замены + дополнительные */
  var ne=e,nk=k+1;
- if(nk>=WL[e].def.s){ne=e+1;nk=0;}
+ if(nk>=nSets(WL[e])){ne=e+1;nk=0;}
  setSetOpen(box,false);
  if(ne>=WL.length){if(document.activeElement)document.activeElement.blur();return;} /* последний подход последнего упражнения */
  var nb=document.querySelector('.srow.expanded[data-e="'+ne+'"][data-s="'+nk+'"]');
@@ -922,7 +982,7 @@ function progHint(e,key,cy,mode){
   up=repUpper(e);if(!up)return '';
   var rec=lastRecFor(key,mode||null);if(!rec||!rec.sets)return '';
   var last=null;
-  for(var k=rec.sets.length-1;k>=0;k--){var st=rec.sets[k];if(st&&+st[1]>0&&(st[0]!==''||mode==='bw')){last=st;break;}}
+  for(var k=Math.min(rec.sets.length,rec.xs||rec.sets.length)-1;k>=0;k--){var st=rec.sets[k];if(st&&+st[1]>0&&(st[0]!==''||mode==='bw')){last=st;break;}}
   if(!last)return '';
   w=last[0]===''?0:+last[0];r=+last[1];lab='Последний подход';
  }
@@ -973,6 +1033,7 @@ function cardHTML(i,it,prev,dm){
  var btns='';
  /* кнопки — одной строкой на любой ширине: короткие подписи, полный текст — в aria-label */
  if(hasAny)btns+='<button class="copybtn" onclick="copyPrev('+i+')" aria-label="подставить прошлый раз">« прошлый</button>';
+ var cmtOpen=!!it.cmt;
  if(restParse(e.rest))btns+='<button class="copybtn" onclick="startRestFor('+i+')" aria-label="таймер отдыха '+esc(e.rest)+'">⏱ '+esc(e.rest)+'</button>';
  var swapUI='';
  if(it.origin!=='extra'){
@@ -988,6 +1049,12 @@ function cardHTML(i,it,prev,dm){
    +'<div class="modehint">Замена только на эту тренировку. В следующий раз будет упражнение из плана и кнопка «как в прошлый раз».</div>'
    +'</div>';
  }
+ /* своя заметка: кнопка в строке, поле по нажатию */
+ btns+='<button class="copybtn cmtbtn" data-cmtopen="'+i+'" aria-expanded="'+(cmtOpen?'true':'false')+'" aria-controls="cmtbox-'+i+'" aria-label="своя заметка к упражнению" title="заметка">✎</button>';
+ var cmtUI='<div class="cmtbox" id="cmtbox-'+i+'"'+(cmtOpen?'':' hidden')+'><label class="xf-l" for="cmt-'+i+'">Моя заметка к упражнению</label>'
+  +'<textarea id="cmt-'+i+'" class="cmt-in" data-cmt="'+i+'" rows="2" maxlength="'+CMT_MAX+'" placeholder="например: другой тренажёр, болело плечо">'+esc(it.cmt||'')+'</textarea></div>';
+ var pc=lastCmt(key);
+ var prevCmt=pc?'<div class="prevcmt"><span>Твоя заметка · '+new Date(pc.ts).toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'})+'</span>'+esc(pc.t)+'</div>':'';
  var head='<div class="ex-head"><h3>'+esc(e.n)+'</h3>'
   +(it.origin==='extra'?'<button type="button" class="xdel" data-xdel="'+i+'" aria-label="Убрать «'+esc(e.n)+'» из тренировки">✕</button>':'')
   +'</div>';
@@ -997,15 +1064,18 @@ function cardHTML(i,it,prev,dm){
  var unit=isTime?'сек':'кг', unitR=isTime?'сек':'повт';
  var wPh=mode?LOAD_MODES[mode].ph:unit;
  var wAria=mode==='bw'?'дополнительный груз':(mode==='assist'?'помощь гравитрона':(mode==='db2'?'вес одной гантели':'вес'));
- var sets='';
- for(var k=0;k<e.s;k++){
-  var p=['',''];
-  if(prevRec&&prevRec.sets&&prevRec.sets[k]&&setCounts(prevRec,prevRec.sets[k]))p=prevRec.sets[k];
+ var sets='', NS=nSets(it);
+ for(var k=0;k<NS;k++){
+  var p=['',''], isX=k>=e.s;
+  /* добавленный подход — пустой: прошлые числа только для подходов по плану */
+  if(!isX&&prevRec&&prevRec.sets&&prevRec.sets[k]&&setCounts(prevRec,prevRec.sets[k]))p=prevRec.sets[k];
   var wVal=p[0];
   var rVal=(p[1]!==undefined&&p[1]!=='')?p[1]:'';
-  sets+='<div class="srow compact" tabindex="0" role="button" aria-expanded="false" data-e="'+i+'" data-s="'+k+'">'
+  sets+='<div class="srow compact'+(isX?' xset':'')+'" tabindex="0" role="button" aria-expanded="false" data-e="'+i+'" data-s="'+k+'">'
    +'<span class="set-num">'+(k+1)+'</span>'
    +'<span class="set-vals">—</span>'
+   +(isX?'<span class="settag">доп.</span>':'')
+   +(isX&&k===NS-1?'<button type="button" class="setdel" data-delset="'+i+'" aria-label="убрать подход '+(k+1)+'">✕</button>':'')
    +'<button class="set-ok" data-e="'+i+'" data-s="'+k+'" aria-label="подход выполнен">✓</button>'
    +'</div>'
    +'<div class="srow expanded" aria-hidden="true" data-e="'+i+'" data-s="'+k+'"><div class="ex-in">'
@@ -1032,9 +1102,12 @@ function cardHTML(i,it,prev,dm){
   +prline
   +progHint(e,key,cycleInfo(),mode)
   +(e.note?'<div class="note">'+esc(e.note)+'</div>':'')
+  +prevCmt
   +'<div class="ex-btns">'+btns+'</div>'
+  +cmtUI
   +swapUI
   +'<div class="sets">'+sets+'</div>'
+  +(NS<SET_MAX?'<button type="button" class="addset" data-addset="'+i+'" aria-label="добавить подход к «'+esc(e.n)+'»">+ подход</button>':'')
   +'</div>';
 }
 
@@ -1098,13 +1171,17 @@ function collect(){
  var out=[];
  for(var i=0;i<WL.length;i++){
   var it=WL[i], e=it.def, sets=[];
-  for(var k=0;k<e.s;k++){
+  for(var k=0;k<nSets(it);k++){
    var w=document.querySelector('input[data-e="'+i+'"][data-s="'+k+'"][data-f="w"]');
    var r=document.querySelector('input[data-e="'+i+'"][data-s="'+k+'"][data-f="r"]');
    var wv=w?w.value:'', rv=r?r.value:'';
    sets.push([wv===''?'':+wv, rv===''?'':+rv]);
   }
   var rec={ key:it.key, name:e.n, note:e.note||'', sets:sets };
+  /* xs — сколько подходов было по плану: остальные добавлены («доп.») */
+  if(nSets(it)>e.s)rec.xs=e.s;
+  var cta=document.getElementById('cmt-'+i), cv=(cta?cta.value:'').trim().slice(0,CMT_MAX);
+  if(cv)rec.cmt=cv;
   if(it.origin==='swap'){rec.origin='swap';rec.swapOf={key:it.planKey,name:it.plan.n};}
   if(it.origin==='extra')rec.origin='extra';
   var m=cardMode(i);
@@ -1222,12 +1299,14 @@ function journal(){
     if(ex.mode==='bw')str+=(set[0]===''||+set[0]===0?'св.':'+'+fmtKg(+set[0]))+'×'+(set[1]||'–');
     else if(ex.mode==='assist')str+='пом.'+fmtKg(+set[0]||0)+'×'+(set[1]||'–');
     else str+=(set[0]===''?'':set[0]+'×')+(set[1]||'–');
+    if(ex.xs&&t2>=ex.xs)str+=' (доп.)';
    }
    var tag='';
    if(ex.origin==='swap'&&ex.swapOf)tag+='<i class="mtag sw">вместо: '+esc(ex.swapOf.name)+'</i>';
    if(ex.origin==='extra')tag+='<i class="mtag xt">доп.</i>';
    if(isLoadMode(ex.mode)&&ex.mode!=='db2')tag+='<i class="mtag">'+LOAD_MODES[ex.mode].short+(needsBW(ex.mode)&&ex.bw?' · вес '+fmtKg(ex.bw):'')+'</i>';
    if(str)rows+='<li><span class="n">'+esc(ex.name)+tag+'</span><span class="w">'+esc(str)+'</span></li>';
+   if(str&&ex.cmt)rows+='<li class="cmt">'+esc(ex.cmt)+'</li>';
   }
   var c='';
   if(s.cardio)c='<li><span class="n">Кардио</span><span class="w">'+esc(s.cardio.done?(s.cardio.min!==''?s.cardio.min+' мин':'ДА'):'—')+'</span></li>';
@@ -1343,7 +1422,8 @@ function parseTrainCSV(text){
    continue;
   }
   if(!curEx||curEx.name!==exName){
-   curEx={key:exKey(exName),name:exName,note:'',sets:[]};
+   curEx={key:exKey(exName),name:exName,note:String(note||'').slice(0,200),sets:[]};
+   if(r[13])curEx.cmt=String(r[13]).slice(0,200);
    /* новые колонки: Режим, Вес_тела_кг, Нагрузка_кг, Тип, Вместо (в старых CSV их нет) */
    var modeC=r[8]||'', bwC=r[9]||'', orgC=r[11]||'', ofC=r[12]||'';
    if(isLoadMode(modeC)){curEx.mode=modeC;if(+bwC>0)curEx.bw=+bwC;}
@@ -1351,6 +1431,7 @@ function parseTrainCSV(text){
    if(orgC==='замена'&&ofC){curEx.origin='swap';curEx.swapOf={key:exKey(ofC),name:ofC};}
    curS.ex.push(curEx);
   }
+  if(r[14]==='да'&&curEx.xs===undefined)curEx.xs=curEx.sets.length;
   curEx.sets.push([w===''?'':+w, rep===''?'':+rep]);
  }
  return sessions.map(function(s){delete s._k;return s;});

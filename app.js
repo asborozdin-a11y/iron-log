@@ -477,6 +477,9 @@ function sanitizeSession(s){
    }
    /* дополнительное упражнение или замена */
    if(e.origin==='extra')rec.origin='extra';
+   /* своя заметка и число подходов по плану (остальные — добавленные) */
+   if(typeof e.cmt==='string'&&e.cmt.trim())rec.cmt=e.cmt.trim().slice(0,200);
+   const xs=parseInt(e.xs,10);if(xs>0&&xs<rec.sets.length)rec.xs=xs;
    if(e.origin==='swap'&&e.swapOf&&typeof e.swapOf==='object'&&e.swapOf.name){
     rec.origin='swap';
     rec.swapOf={key:String(e.swapOf.key||exKey(e.swapOf.name)).slice(0,80),name:String(e.swapOf.name).slice(0,120)};
@@ -896,7 +899,7 @@ async function ghDelete(owner,repo,path){
 function csvEsc(v){v=(v===undefined||v===null)?'':String(v);return /[",;\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 function buildTrainCSV(){
  /* новые колонки — в конце: старые CSV читаются как раньше */
- const rows=[['Дата','Время','День','Упражнение','Подход','Вес_кг','Повторы','Примечание','Режим','Вес_тела_кг','Нагрузка_кг','Тип','Вместо']];
+ const rows=[['Дата','Время','День','Упражнение','Подход','Вес_кг','Повторы','Примечание','Режим','Вес_тела_кг','Нагрузка_кг','Тип','Вместо','Комментарий','Доп_подход']];
  [...S.sessions].sort((a,b)=>a.ts-b.ts).forEach(s=>{
   const dt=new Date(s.ts);
   const ds=dt.toLocaleDateString('ru-RU'), tm=dt.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
@@ -906,7 +909,7 @@ function buildTrainCSV(){
     const m=isLoadMode(ex.mode)?ex.mode:'';
     const L=m?effLoad(ex,set):'';
     const org=ex.origin==='extra'?'доп.':ex.origin==='swap'?'замена':'';
-    rows.push([ds,tm,s.dayTitle,ex.name,k+1,set[0],set[1],ex.note||'',m,m&&ex.bw?ex.bw:'',L===null?'':L,org,ex.origin==='swap'&&ex.swapOf?ex.swapOf.name:'']);
+    rows.push([ds,tm,s.dayTitle,ex.name,k+1,set[0],set[1],ex.note||'',m,m&&ex.bw?ex.bw:'',L===null?'':L,org,ex.origin==='swap'&&ex.swapOf?ex.swapOf.name:'',ex.cmt||'',ex.xs&&k>=ex.xs?'да':'']);
    });
   });
   if(s.cardio)rows.push([ds,tm,s.dayTitle,'Кардио (заминка)','','','',s.cardio.done?(s.cardio.min!==''?s.cardio.min+' мин':'выполнено'):'пропущено']);
