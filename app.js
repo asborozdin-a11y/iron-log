@@ -619,6 +619,8 @@ function startApp(pid){
  localStorage.setItem(P_CUR,pid);
  KEYC='ironlog_d_'+pid; GHKC='ironlog_gh_'+pid; VKEYC='ironlog_v_'+pid; PKEYC='ironlog_p_'+pid;
  S=load(); GH=loadGH(); cur=nextDayId();
+ /* есть черновик тренировки — открываем его день, а не «следующий по очереди» */
+ try{const di=draftInfo();if(di&&di.day&&validDayIds().has(+di.day))cur=+di.day;}catch(e){}
  try{
   const PK=(typeof PACKS!=='undefined')?PACKS:null;
   if(PK&&typeof applyPack==='function')applyPack(PK[ME.pack]||PK.default);
@@ -637,7 +639,10 @@ function startApp(pid){
  if(fxOK()){ensureCanvas();initParts();nextDist=performance.now()+6000;kick();}
  const hashView=(location.hash||'').replace('#','');
  runBoot(function(){
-  const target=(hashView&&VALID_VIEWS.indexOf(hashView)>=0)?hashView:'home';
+  /* система выгрузила приложение в фоне и открыла заново без #экрана — возвращаем туда, где был (до 3 часов) */
+  let target=(hashView&&VALID_VIEWS.indexOf(hashView)>=0)?hashView:'';
+  if(!target){try{const rs=JSON.parse(localStorage.getItem('ironlog_resume_'+ME.id)||'null');if(rs&&VALID_VIEWS.indexOf(rs.v)>=0&&Date.now()-rs.ts<3*3600e3)target=rs.v;}catch(e){}}
+  if(!target)target='home';
   showView(target,null,{nofx:true,nohistory:true});
   try{history.replaceState({v:target},'','#'+target);}catch(e){}
  });
@@ -783,6 +788,7 @@ function showView(v, ev, opts){
  if(VALID_VIEWS.indexOf(v)<0) v = 'home';
  const apply = () => {
   document.body.dataset.view = v;
+  try{if(ME)localStorage.setItem('ironlog_resume_'+ME.id,JSON.stringify({v:v,ts:Date.now()}));}catch(e){}
   document.querySelectorAll('.view').forEach(x=>x.classList.remove('on','reveal'));
   const view = document.getElementById('view-'+v);
   view.classList.add('on'); void view.offsetWidth; view.classList.add('reveal');
@@ -1374,6 +1380,7 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)chec
 /* ==== конец: напоминание о несохранённой тренировке ==== */
 
 /* ==== SW + баннер ==== */
+let userAskedUpdate=false;
 function registerSW(){
  if(!('serviceWorker' in navigator)) return;
  navigator.serviceWorker.register('sw.js').then(reg=>{
@@ -1390,7 +1397,9 @@ function registerSW(){
     const sp=b.querySelector('span'); if(v&&sp)sp.textContent='Доступно обновление v'+v;
    }).catch(function(){});
    document.getElementById('update-apply').onclick = () => {
-    if(reg.waiting) reg.waiting.postMessage({type:'SKIP_WAITING'});
+    userAskedUpdate=true;
+    if(window.saveDraftDebounced&&saveDraftDebounced.flush)saveDraftDebounced.flush();
+    if(reg.waiting) reg.waiting.postMessage({type:'SKIP_WAITING'}); else location.reload();
    };
   };
   if(reg.waiting) showBanner();
@@ -1401,7 +1410,8 @@ function registerSW(){
     if(nw.state === 'installed' && navigator.serviceWorker.controller) showBanner();
    });
   });
-  navigator.serviceWorker.addEventListener('controllerchange', ()=>{ location.reload(); });
+  /* перезагрузка — только по кнопке «Обновить»: смена воркера сама по себе (первая установка, обновление в фоне) страницу не трогает */
+  navigator.serviceWorker.addEventListener('controllerchange', ()=>{ if(userAskedUpdate) location.reload(); });
  }).catch(()=>{});
 }
 

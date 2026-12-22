@@ -1,10 +1,13 @@
-const C='ironlog-v95';
+const C='ironlog-v96';
 const FILES=['./','./index.html','./style.css','./data.js','./app.js','./train.js','./measure.js','./food.js','./manifest.webmanifest','icon.svg','icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png'];
 
 self.addEventListener('install',e=>{
  /* cache:'reload' — мимо HTTP-кэша браузера. Иначе GitHub Pages (max-age 10 мин) отдавал старые файлы,
     и в кэш новой версии ложились прошлые train.js/style.css: номер версии новый, содержимое старое */
- e.waitUntil(caches.open(C).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting()));
+ /* БЕЗ skipWaiting: новая версия ждёт нажатия «Обновить» в баннере (или полного закрытия приложения).
+    Раньше она включалась сама, страница получала controllerchange и перезагружалась —
+    при возврате в приложение посреди тренировки оно «вылетало» на загрузку */
+ e.waitUntil(caches.open(C).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))));
 });
 self.addEventListener('message',e=>{
  if(e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
