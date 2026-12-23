@@ -264,7 +264,7 @@ function load(){
  return {sessions:[],measures:[],reminder:null};
 }
 function saveS(){
- try{ localStorage.setItem(KEYC, JSON.stringify(S)); return true; }
+ try{ fixBW(); localStorage.setItem(KEYC, JSON.stringify(S)); return true; }
  catch(e){ toast('[!] НЕ ХВАТАЕТ МЕСТА: сделай «Экспорт JSON» и удали старые записи'); return false; }
 }
 function loadGH(){try{return JSON.parse(localStorage.getItem(GHKC))||{}}catch(e){return{}}}
@@ -380,10 +380,30 @@ function effLoad(ex,set){
  if(m==='assist'){const b=+ex.bw;return b>0?Math.max(0,Math.round((b-w)*10)/10):null;}
  return w;
 }
-/* вес тела: последний по дате замер с весом, иначе введённый вручную */
-function bodyWeight(){
- let best=null;
- (S.measures||[]).forEach(m=>{const v=m&&m.v?+m.v.w:0;if(v>0&&(!best||byMeas(m,best)>0))best=m;});
+/* ПРАВИЛО (все программы и профили): вес тела = последний замер с весом на дату тренировки (день замера включительно),
+   введённый вручную — только если такого замера нет. ts не задан — на сегодня */
+function dayISO(ts){const d=new Date(ts);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function measuredBW(ts){
+ const day=dayISO(ts===undefined?Date.now():ts);let best=null;
+ (S.measures||[]).forEach(m=>{const v=m&&m.v?+m.v.w:0;if(v>0&&String(m.date||'')<=day&&(!best||byMeas(m,best)>0))best=m;});
+ return best;
+}
+/* записи журнала приводим к тому же правилу: замер задним числом, правка замера, импорт.
+   Замера на ту дату нет — вес в записи не трогаем. Возвращает true, если что-то изменилось */
+function fixBW(){
+ let ch=false;
+ (S.sessions||[]).forEach(s=>{
+  let m;
+  (s.ex||[]).forEach(x=>{
+   if(!needsBW(x.mode))return;
+   if(m===undefined)m=measuredBW(s.ts);
+   if(m&&+x.bw!==+m.v.w){x.bw=+m.v.w;ch=true;}
+  });
+ });
+ return ch;
+}
+function bodyWeight(ts){
+ const best=measuredBW(ts);
  if(best)return {v:+best.v.w,src:'замер '+fmtDate(best.date)};
  if(S.bodyweight&&+S.bodyweight.v>0)return {v:+S.bodyweight.v,src:'введён вручную'};
  return null;
@@ -619,6 +639,8 @@ function startApp(pid){
  localStorage.setItem(P_CUR,pid);
  KEYC='ironlog_d_'+pid; GHKC='ironlog_gh_'+pid; VKEYC='ironlog_v_'+pid; PKEYC='ironlog_p_'+pid;
  S=load(); GH=loadGH(); cur=nextDayId();
+ /* saveS сам приводит вес тела в записях к замерам; изменилось — обновить и облачную таблицу */
+ if(fixBW()&&saveS()){try{localStorage.setItem(PKEYC,'1');}catch(e){}}
  /* есть черновик тренировки — открываем его день, а не «следующий по очереди» */
  try{const di=draftInfo();if(di&&di.day&&validDayIds().has(+di.day))cur=+di.day;}catch(e){}
  try{
