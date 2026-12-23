@@ -264,7 +264,7 @@ function load(){
  return {sessions:[],measures:[],reminder:null};
 }
 function saveS(){
- try{ fixBW(); localStorage.setItem(KEYC, JSON.stringify(S)); return true; }
+ try{ fixData(); localStorage.setItem(KEYC, JSON.stringify(S)); return true; }
  catch(e){ toast('[!] НЕ ХВАТАЕТ МЕСТА: сделай «Экспорт JSON» и удали старые записи'); return false; }
 }
 function loadGH(){try{return JSON.parse(localStorage.getItem(GHKC))||{}}catch(e){return{}}}
@@ -402,6 +402,30 @@ function fixBW(){
  });
  return ch;
 }
+/* Старые записи профиля ALEX: до v90 (21.12.2026) вес двух гантелей писали одним числом — делим на 2.
+   Массонабор — все упражнения с парой гантелей; мост 17.12 — жим сидя, сгибания, молотки.
+   Остальное (15.12, болгарские выпады) уже записано за одну. Любая разобранная запись получает mode:'db2',
+   поэтому второй раз не делится; старая таблица из облака пересчитается при восстановлении так же. */
+const PAIR_SPLIT={who:'alex',before:'2026-12-21',day:'2026-12-17',names:/жим гантелей сидя|сгибания гантелей|молотк/i};
+function fixPairDb(){
+ if(!ME||slugName(ME.name)!==PAIR_SPLIT.who)return false;
+ const todo=[];
+ (S.sessions||[]).forEach(s=>{
+  const d=dayISO(s.ts);if(d>=PAIR_SPLIT.before)return;
+  (s.ex||[]).forEach(x=>{if(!x.mode&&isPairDb(x.name))todo.push([x,s.packId==='default'||(d===PAIR_SPLIT.day&&PAIR_SPLIT.names.test(x.name))]);});
+ });
+ if(!todo.length)return false;
+ /* копия журнала до первого пересчёта */
+ const bk='ironlog_bk_pair_'+ME.id;
+ try{if(!localStorage.getItem(bk))localStorage.setItem(bk,JSON.stringify(S.sessions));}catch(e){}
+ todo.forEach(([x,half])=>{
+  if(half)x.sets=x.sets.map(p=>[+p[0]>0?+p[0]/2:p[0],p[1]]);
+  x.mode='db2';
+ });
+ return true;
+}
+/* приведение журнала к правилам: вес тела по замерам, вес одной гантели */
+function fixData(){const a=fixBW(),b=fixPairDb();return a||b;}
 function bodyWeight(ts){
  const best=measuredBW(ts);
  if(best)return {v:+best.v.w,src:'замер '+fmtDate(best.date)};
@@ -651,7 +675,7 @@ function startApp(pid){
  }catch(e){}
  pickDay();
  /* saveS сам приводит вес тела в записях к замерам; изменилось — обновить и облачную таблицу */
- if(fixBW()&&saveS()){try{localStorage.setItem(PKEYC,'1');}catch(e){}}
+ if(fixData()&&saveS()){try{localStorage.setItem(PKEYC,'1');}catch(e){}}
  applyTheme(ME.theme||'terminator');
  /* навигация с подписями */
  const navBtns=document.querySelectorAll('#nav button[data-v]');
