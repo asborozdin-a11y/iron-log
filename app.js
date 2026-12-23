@@ -634,19 +634,24 @@ function onboardSelect(){
 }
 
 /* ==== СТАРТ ==== */
+/* какой день открыть: с незаконченным черновиком, иначе следующий по очереди */
+function pickDay(){
+ cur=nextDayId();
+ try{const di=draftInfo();if(di&&di.day&&DAYS.some(d=>d.id===+di.day))cur=+di.day;}catch(e){}
+}
 function startApp(pid){
  ME=personaById(pid);
  localStorage.setItem(P_CUR,pid);
  KEYC='ironlog_d_'+pid; GHKC='ironlog_gh_'+pid; VKEYC='ironlog_v_'+pid; PKEYC='ironlog_p_'+pid;
- S=load(); GH=loadGH(); cur=nextDayId();
- /* saveS сам приводит вес тела в записях к замерам; изменилось — обновить и облачную таблицу */
- if(fixBW()&&saveS()){try{localStorage.setItem(PKEYC,'1');}catch(e){}}
- /* есть черновик тренировки — открываем его день, а не «следующий по очереди» */
- try{const di=draftInfo();if(di&&di.day&&validDayIds().has(+di.day))cur=+di.day;}catch(e){}
+ S=load(); GH=loadGH();
+ /* сначала программа, потом день: nextDayId считает по DAYS этой программы */
  try{
   const PK=(typeof PACKS!=='undefined')?PACKS:null;
   if(PK&&typeof applyPack==='function')applyPack(PK[ME.pack]||PK.default);
  }catch(e){}
+ pickDay();
+ /* saveS сам приводит вес тела в записях к замерам; изменилось — обновить и облачную таблицу */
+ if(fixBW()&&saveS()){try{localStorage.setItem(PKEYC,'1');}catch(e){}}
  applyTheme(ME.theme||'terminator');
  /* навигация с подписями */
  const navBtns=document.querySelectorAll('#nav button[data-v]');
@@ -657,6 +662,7 @@ function startApp(pid){
  const r=document.getElementById('gh-repo'); if(r)r.value=GH.repo||'iron-data';
  ghStatus();
  if(GH.token&&localStorage.getItem(PKEYC))setTimeout(function(){if(GH.token&&localStorage.getItem(PKEYC))doSync(false);},0);
+ setTimeout(checkCloud,2500);
  checkReminder();armReminderTimer();remStatus();armSaveNag();
  if(fxOK()){ensureCanvas();initParts();nextDist=performance.now()+6000;kick();}
  const hashView=(location.hash||'').replace('#','');
@@ -673,32 +679,45 @@ function startApp(pid){
 /* ==== ПРОФИЛИ ==== */
 function countFor(p){try{const o=JSON.parse(localStorage.getItem('ironlog_d_'+p.id));return o?((o.sessions||[]).length+(o.measures||[]).length):0}catch(e){return 0}}
 function switchPersona(id){localStorage.setItem(P_CUR,id);location.reload();}
+/* строки настроек: подпись слева, переключатель или действие справа; нажимается вся строка */
+function setSw(k,t,on,fn){return '<button type="button" class="setrow" role="switch" aria-checked="'+on+'" data-k="'+k+'" onclick="'+fn+'"><span>'+t+'</span><i class="sw" aria-hidden="true"></i></button>';}
+function setBt(k,t,v,fn){return '<button type="button" class="setrow" data-k="'+k+'" onclick="'+fn+'"><span>'+t+'</span><b>'+esc(v)+'</b></button>';}
 function renderProfile(){
  const el=document.getElementById('profileBody'); if(!el)return;
+ const fk=document.activeElement&&el.contains(document.activeElement)?document.activeElement.dataset.k:'';
  el.innerHTML=PERSONAS.map(p=>`
   <div class="ses">
    <div class="sh"><span class="d">${esc(p.name)}</span>${p.id===ME.id?'<span class="dl up">АКТИВНЫЙ</span>':'<span class="dl eq">НЕАКТИВНЫЙ</span>'}</div>
    <ul><li><span class="n">Записей в журнале</span><span class="w">${countFor(p)}</span></li></ul>
    ${p.id===ME.id?`
-    <div class="pf-themes"><span class="pf-lab">Пакет:</span>${Object.keys(PACKS).map(k=>`<button class="ob-pk ${ME.pack===k?'on':''}" onclick="setPack('${k}')">${esc(PACKS[k].label||k)}</button>`).join('')}</div>
-    <div class="pf-themes"><span class="pf-lab">Тема:</span>${TH_LIST.map(t=>`<button class="ob-th ${ME.theme===t?'on':''}" style="background:${TH_SW[t]}" title="${t}" onclick="setTheme('${t}')"></button>`).join('')}</div>
-    <div class="pf-themes"><span class="pf-lab">Эффекты:</span><button class="ob-pk ${localStorage.getItem('ironlog_fxoff')==='1'?'selected':'on'}" onclick="toggleFx()">${localStorage.getItem('ironlog_fxoff')==='1'?'✓ выкл':'вкл'}</button></div>
-    <div class="pf-themes"><span class="pf-lab">Вибрация:</span><button class="ob-pk ${hapticOn()?'on':''}" onclick="toggleHaptic()">${hapticOn()?'вкл':'выкл'}</button><button class="ob-pk" onclick="cycleHapticLevel()">сила: ${HAPTIC_LV[hapticLevel()].n}</button><button class="ob-pk" onclick="hapticTest()">проверить</button></div>
-    <div class="pf-themes"><span class="pf-lab">Звук отдыха:</span><button class="ob-pk ${soundOn()?'on':''}" onclick="toggleSound()">${soundOn()?'вкл':'выкл'}</button></div>
-    <div class="pf-themes"><span class="pf-lab">Не забыть сохранить:</span><button class="ob-pk ${nagOn()?'on':''}" onclick="toggleNag()">${nagOn()?'вкл':'выкл'}</button></div>
-    <div class="pf-themes"><span class="pf-lab">PIN:</span><button class="ob-pk on" onclick="pinSetup()">${ME.pinHash?'сменить':'установить'}</button>${ME.pinHash?`<button class="ob-pk" onclick="pinRemove()">снять</button>`:''}</div>`
+    <div class="setl">
+     <label class="setf" for="pf-pack">Программа</label>
+     <select id="pf-pack" data-k="pack" onchange="setPack(this.value)">${Object.keys(PACKS).map(k=>`<option value="${k}"${ME.pack===k?' selected':''}>${esc(PACKS[k].label||k)}</option>`).join('')}</select>
+     <span class="setf">Тема</span>
+     <div class="setth">${TH_LIST.map(t=>`<button class="ob-th ${ME.theme===t?'on':''}" style="background:${TH_SW[t]}" title="${t}" aria-label="тема ${t}" aria-pressed="${ME.theme===t}" onclick="setTheme('${t}')"></button>`).join('')}</div>
+     ${setSw('fx','Эффекты',localStorage.getItem('ironlog_fxoff')!=='1','toggleFx()')}
+     ${setSw('hap','Вибрация',hapticOn(),'toggleHaptic()')}
+     ${hapticOn()?setBt('hapl','Сила вибрации',HAPTIC_LV[hapticLevel()].n,'cycleHapticLevel()')+setBt('hapt','Проверить вибрацию','▸','hapticTest()'):''}
+     ${setSw('snd','Звук отдыха',soundOn(),'toggleSound()')}
+     ${setSw('nag','Напомнить сохранить тренировку',nagOn(),'toggleNag()')}
+     ${setBt('pin','PIN-код',ME.pinHash?'сменить':'установить','pinSetup()')}
+     ${ME.pinHash?setBt('pinx','Убрать PIN-код','снять','pinRemove()'):''}
+    </div>`
    :`<div class="mact" style="justify-content:flex-start;margin-top:10px"><button class="ghost" onclick="switchPersona('${p.id}')">Открыть профиль</button></div>`}
   </div>`).join('')+
   `<div class="actions"><button class="ghost" onclick="onboardCreate(false)">+ Добавить профиль</button></div>
    <div class="ver"><span id="appver">версия: …</span><button class="ob-pk" onclick="forceUpdate()">обновить приложение</button></div>`;
  showVersion();
+ if(fk){const f=el.querySelector('[data-k="'+fk+'"]');if(f)f.focus({preventScroll:true});}
 }
 function setPack(k){
  if(!ME||typeof PACKS==='undefined'||!PACKS[k])return;
+ if(typeof saveDraftDebounced!=='undefined'&&saveDraftDebounced.flush)saveDraftDebounced.flush();
  ME.pack=k;
  const p=personaById(ME.id);
  if(p){ p.pack=k; if(k==='oksana'&&!p.stats)p.stats='FEMALE · 153 CM · 50 Y'; savePersonas(); }
  applyPack(PACKS[k]);
+ pickDay();
  renderProfile();
  toast('[OK] ПАКЕТ: '+(PACKS[k].label||k).toUpperCase());
 }
@@ -842,6 +861,7 @@ function renderHome(){
  const mine=S.sessions.filter(inPack);
  const last=mine.length?[...mine].sort((a,b)=>b.ts-a.ts)[0]:null;
  const lm=S.measures.length?[...S.measures].sort((a,b)=>byMeas(b,a))[0]:null;
+ const bwm=measuredBW();
  const st=streakStats();
  const nextDay=nextDayId();
  const nextDayObj=(typeof DAYS!=='undefined')?DAYS.find(d=>d.id===nextDay):null;
@@ -851,13 +871,13 @@ function renderHome(){
  const days=(typeof DAYS!=='undefined'?DAYS:[]);
  const altDays=days.filter(function(d){return d.id!==nextDay;}).map(function(d){return '<button onclick="startDay('+d.id+')">'+esc(dayLabel(d.t))+'</button>';}).join('');
  const shortSub=nextSub.split(' · объём')[0];
- /* цель недели = число дней программы; точки заполняются тренировками текущей недели */
+ /* цель недели = PER_WEEK программы, иначе число её дней; точки заполняются тренировками текущей недели */
  const wkStart=weekStartOf(Date.now());
  const wkDone=mine.filter(function(s){return s.ts>=wkStart;}).length;
- const wkGoal=days.length||3, wkShown=Math.min(wkDone,wkGoal);
+ const wkGoal=(PACKS[curPack()]&&PACKS[curPack()].PER_WEEK)||days.length||3, wkShown=Math.min(wkDone,wkGoal);
  let wkDots='';for(let i=0;i<wkGoal;i++)wkDots+='<i class="wk-d'+(i<wkDone?' on':'')+'"></i>';
  const wkText=wkDone>=wkGoal?'цель выполнена':(wkDone?'ещё '+(wkGoal-wkDone):'начни с сегодняшней');
- const weekHtml='<div class="wk" role="img" aria-label="Эта неделя: '+wkShown+' из '+wkGoal+' тренировок"><span class="wk-dots">'+wkDots+'</span><span class="wk-t">Неделя '+wkShown+' из '+wkGoal+' · '+wkText+'</span></div>';
+ const weekHtml='<div class="wk" role="img" aria-label="Эта неделя: '+wkShown+' из '+wkGoal+' тренировок"><span class="wk-dots">'+wkDots+'</span><span class="wk-t">На этой неделе '+wkShown+' из '+wkGoal+' · '+wkText+'</span></div>';
  const streakChip=st.weeks?'<div class="streak-chip" title="недель подряд с тренировками"><b>'+st.weeks+'</b> нед подряд</div>':'';
  const todayHtml=`<div class="today-card">
   <div class="tc-head"><h2>Сегодня: ${esc(nextLabel)}</h2>${streakChip}</div>
@@ -867,17 +887,69 @@ function renderHome(){
   <div class="day-alt"><span>Другой день</span>${altDays}</div>
   <div class="today-stats">
    <div class="stat"><b>${st.week}</b><span>тренировок за 7 дней</span></div>
-   <div class="stat"><b>${lm&&lm.v.w?fmtNum(lm.v.w)+' кг':'—'}</b><span>вес, последний замер</span></div>
+   <button type="button" class="stat stat-w" id="qw-open" aria-expanded="false" aria-controls="qw" onclick="toggleQW()"><b>${bwm?fmtNum(+bwm.v.w)+' кг':'—'}</b><span>вес ${bwm?'· '+shortDate(bwm.date):'тела'}</span><em>записать</em></button>
    <div class="stat"><b>${last?fmtTon(vol(last)):'—'}</b><span>тоннаж, последняя</span></div>
-  </div></div>`;
+  </div>
+  <form class="qw" id="qw" novalidate hidden onsubmit="return saveQW()">
+   <label for="qw-in">Вес сегодня, кг</label>
+   <div><input type="number" id="qw-in" inputmode="decimal" step="0.1" min="30" max="300" placeholder="${bwm?fmtNum(+bwm.v.w):'кг'}" enterkeyhint="done"><button type="submit">Сохранить</button></div>
+  </form></div>`;
 
  /* облако видно на главной только когда есть что сообщить */
  const cloudWarn=(GH.token&&localStorage.getItem(PKEYC))?'<div class="hs-warn">облако: есть несинхронизированные данные</div>':'';
- document.getElementById('hstatus').innerHTML=todayHtml+cloudWarn;
+ document.getElementById('hstatus').innerHTML=cloudNewHtml()+todayHtml+cloudWarn;
  /* история - подписи под иконками: дата и значение последней записи */
  document.getElementById('ms-train').innerHTML=last?shortDate(new Date(last.ts))+'<br>'+fmtTon(vol(last)):'нет записей';
  document.getElementById('ms-meas').innerHTML=lm?shortDate(lm.date)+'<br>'+(lm.v.w?fmtNum(lm.v.w)+' кг':'замер'):'нет записей';
 }
+
+/* быстрый ввод веса тела: пишет в замер на сегодня (есть — обновляет вес, нет — создаёт) */
+function toggleQW(){
+ const f=document.getElementById('qw'),b=document.getElementById('qw-open');if(!f)return;
+ f.hidden=!f.hidden;b.setAttribute('aria-expanded',f.hidden?'false':'true');
+ if(!f.hidden)document.getElementById('qw-in').focus();
+}
+function saveQW(){
+ const el=document.getElementById('qw-in'),v=Math.round(parseFloat(String(el.value).replace(',','.'))*10)/10;
+ if(!(v>=30&&v<=300)){toast('[!] ВЕС ТЕЛА: ОТ 30 ДО 300 КГ');el.focus();return false;}
+ const day=todayISO(),was=JSON.stringify(S.measures);
+ const m=S.measures.filter(x=>x.date===day).sort((a,b)=>b.ts-a.ts)[0];
+ /* вес — во все записи этого дня не дублируем: он один, в последней */
+ S.measures.forEach(x=>{if(x.date===day&&x!==m&&x.v)delete x.v.w;});
+ if(m)m.v.w=v;else S.measures.push({ts:Date.now(),date:day,v:{w:v}});
+ S.measures.sort(byMeas);
+ if(!saveS()){S.measures=JSON.parse(was);return false;}
+ renderHome();haptic(25);toast('[OK] ВЕС СОХРАНЁН: '+fmtNum(v)+' КГ');scheduleSync();
+ return false;
+}
+
+/* ==== ПЛАШКА «В ОБЛАКЕ НОВЫЕ ЗАПИСИ» ==== */
+let cloudNew=null, cloudAt=0, cloudHide='';
+function plural(n,a,b,c){const x=n%100,y=n%10;return (x>10&&x<20)?c:(y===1?a:(y>1&&y<5?b:c));}
+function cloudNewHtml(){
+ if(!cloudNew||cloudNew.sig===cloudHide)return '';
+ const p=[];
+ if(cloudNew.s)p.push(cloudNew.s+' '+plural(cloudNew.s,'тренировка','тренировки','тренировок'));
+ if(cloudNew.m)p.push(cloudNew.m+' '+plural(cloudNew.m,'замер','замера','замеров'));
+ return '<div class="cloudnew" role="status"><span>В облаке есть новое: <b>'+p.join(', ')+'</b></span><div><button type="button" onclick="cloudLoad()">Загрузить</button><button type="button" class="cn-x" onclick="cloudSkip()" aria-label="скрыть">✕</button></div></div>';
+}
+function cloudSkip(){cloudHide=cloudNew?cloudNew.sig:'';renderHome();}
+function cloudLoad(){ghRestore(true);}
+/* сверяем облако с телефоном: при запуске, при появлении сети и при возврате (не чаще раза в 30 минут).
+   Пропускаем, если записи только что удалены на телефоне и облако ещё не обновлено */
+async function checkCloud(){
+ if(!GH.token||!navigator.onLine||Date.now()-cloudAt<18e5)return;
+ if(localStorage.getItem(forceKey())==='1')return;
+ cloudAt=Date.now();
+ const id=ME.id;
+ try{
+  const n=cloudDiff(await cloudFetch());
+  if(!ME||ME.id!==id)return;
+  cloudNew=(n.ses.length||n.mes.length)?{s:n.ses.length,m:n.mes.length,sig:n.ses.map(x=>x.ts).concat(n.mes.map(x=>x.date)).join()}:null;
+  if(document.body.dataset.view==='home'&&(!document.getElementById('qw')||document.getElementById('qw').hidden))renderHome();
+ }catch(e){cloudAt=0;}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ME)checkCloud();});
 
 /* ==== GitHub sync ==== */
 function b64utf8(s){const b=new TextEncoder().encode(s);let bin='';for(let i=0;i<b.length;i++)bin+=String.fromCharCode(b[i]);return btoa(bin)}
@@ -1439,7 +1511,7 @@ function registerSW(){
 
 /* ==== СТАРТ ==== */
 registerSW();
-window.addEventListener('online',()=>{if(GH.token&&localStorage.getItem(PKEYC))doSync(false)});
+window.addEventListener('online',()=>{checkCloud();if(GH.token&&localStorage.getItem(PKEYC))doSync(false)});
 document.addEventListener('input', e=>{
  if(typeof saveDraftDebounced==='function' && e.target && e.target.closest && e.target.closest('#workout')){
   if(e.target.dataset) e.target.dataset.inherited='false';

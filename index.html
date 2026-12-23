@@ -50,29 +50,6 @@
     <button class="ghost" onclick="clearJ()">Очистить журнал</button>
    </div>
   </details>
-  <details class="secd"><summary class="sec">CLOUD // GITHUB SYNC</summary>
-   <label>Токен (fine-grained PAT)</label>
-   <input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_...">
-   <label>Владелец</label>
-   <input id="gh-owner" value="asborozdin-a11y">
-   <label>Репозиторий данных</label>
-   <input id="gh-repo" value="iron-data">
-   <div class="actions">
-    <button onclick="ghSave()">Сохранить и подключить</button>
-    <button class="ghost" onclick="doSync(true)">Синхронизировать сейчас</button>
-    <button class="ghost" onclick="ghRestore()">Восстановить из облака</button>
-   </div>
-   <div id="gh-status" class="note"></div>
-   <div class="actions"><button class="ghost" onclick="purgePublic()">Удалить старые публичные CSV</button></div>
-  </details>
-  <details class="secd"><summary class="sec">НАПОМИНАНИЯ</summary>
-   <div id="rem-status" class="note"></div>
-   <div class="actions">
-    <button onclick="openRem()">Настроить напоминание</button>
-    <button class="ghost" onclick="remTest()">Проверить уведомление</button>
-    <button class="ghost" onclick="remOff()">Выключить</button>
-   </div>
-  </details>
  </section>
 
  <section id="view-measure" class="view">
@@ -118,6 +95,29 @@
  <section id="view-profile" class="view">
   <h2 class="sec">Профили <span>//</span> операторы</h2>
   <div id="profileBody"></div>
+  <details class="secd"><summary class="sec">CLOUD // GITHUB SYNC</summary>
+   <label>Токен (fine-grained PAT)</label>
+   <input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_...">
+   <label>Владелец</label>
+   <input id="gh-owner" value="asborozdin-a11y">
+   <label>Репозиторий данных</label>
+   <input id="gh-repo" value="iron-data">
+   <div class="actions">
+    <button onclick="ghSave()">Сохранить и подключить</button>
+    <button class="ghost" onclick="doSync(true)">Синхронизировать сейчас</button>
+    <button class="ghost" onclick="ghRestore()">Восстановить из облака</button>
+   </div>
+   <div id="gh-status" class="note"></div>
+   <div class="actions"><button class="ghost" onclick="purgePublic()">Удалить старые публичные CSV</button></div>
+  </details>
+  <details class="secd"><summary class="sec">НАПОМИНАНИЯ</summary>
+   <div id="rem-status" class="note"></div>
+   <div class="actions">
+    <button onclick="openRem()">Настроить напоминание</button>
+    <button class="ghost" onclick="remTest()">Проверить уведомление</button>
+    <button class="ghost" onclick="remOff()">Выключить</button>
+   </div>
+  </details>
  </section>
 </main>
 

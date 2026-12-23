@@ -414,6 +414,7 @@ document.addEventListener('click',function(e){
  if((b=t.closest('[data-xdel]')))return removeExtra(+b.dataset.xdel);
  if((b=t.closest('[data-addset]')))return addSet(+b.dataset.addset);
  if((b=t.closest('[data-delset]'))){e.stopPropagation();return delSet(+b.dataset.delset);}
+ if((b=t.closest('[data-tech]')))return toggleTech(+b.dataset.tech);
  if((b=t.closest('[data-cmtopen]')))return toggleCmt(+b.dataset.cmtopen);
  if((b=t.closest('.xs-b'))){
   var inp=document.getElementById(b.dataset.t);if(!inp)return;
@@ -890,6 +891,24 @@ function prText(b,mode){
 function e1rm(w,r){r=+r||0;return r>1?Math.round(w*(1+r/30)):Math.round(w);}
 
 /* ==== рендер тренировки ==== */
+/* правила дня: при первом показе раскрыты, со следующего запуска свёрнуты; нажатие помним до перезапуска */
+var rulesSt={}, techSt={};
+function rulesOpenFor(d){
+ var k=(ME?ME.id:'x')+'_'+curPack()+'_'+d.id;
+ if(rulesSt[k]===undefined){
+  /* экран рисуется и заранее, пока открыта главная: показом это не считаем */
+  if(document.body.dataset.view!=='train')return localStorage.getItem('ironlog_rules_'+k)!=='1';
+  try{rulesSt[k]=localStorage.getItem('ironlog_rules_'+k)!=='1';localStorage.setItem('ironlog_rules_'+k,'1');}catch(e){rulesSt[k]=true;}
+ }
+ return rulesSt[k];
+}
+document.addEventListener('toggle',function(e){
+ var t=e.target;if(t&&t.classList&&t.classList.contains('rules')&&t.isConnected&&document.body.dataset.view==='train'){var d=curDayDef();if(d)rulesSt[(ME?ME.id:'x')+'_'+curPack()+'_'+d.id]=t.open;}
+},true);
+function toggleTech(i){
+ var it=WL[i],b=document.getElementById('tech-'+i),q=document.querySelector('[data-tech="'+i+'"]');if(!it||!b||!q)return;
+ b.hidden=!b.hidden;techSt[it.key]=!b.hidden;q.setAttribute('aria-expanded',b.hidden?'false':'true');
+}
 function renderTrain(opts){
  opts=opts||{};
  tabs();
@@ -903,9 +922,9 @@ function renderTrain(opts){
  var cy=cycleInfo();
  html+=cycleBar(d,cy);
  if(d.rules){
-  html+='<div class="ex ss"><h3>'+esc(d.rulesTitle||'Правила безопасности')+'</h3>';
+  html+='<details class="ex ss rules"'+(rulesOpenFor(d)?' open':'')+'><summary><h3>'+esc(d.rulesTitle||'Правила безопасности')+'</h3></summary>';
   for(var r=0;r<d.rules.length;r++)html+='<div class="note">• '+esc(d.rules[r])+'</div>';
-  html+='</div>';
+  html+='</details>';
  }
  for(var i=0;i<WL.length;i++)html+=cardHTML(i,WL[i],prev,dm);
  html+=extraFormHTML();
@@ -997,11 +1016,20 @@ function dropping(key){
  var a=e1rm(s[s.length-3].w,s[s.length-3].r),b=e1rm(s[s.length-2].w,s[s.length-2].r),c=e1rm(s[s.length-1].w,s[s.length-1].r);
  return b<a&&c<b;
 }
+/* заметка программы с RPE текущей недели; в разгрузку — без бэк-офф и майо */
+function noteText(e,cy){
+ var t=String(e.note||'');if(!cy)return t.replace('{RPE}','8');
+ if(cy.deload){
+  if(t.indexOf('{RPE}')>=0)return 'Разгрузка: только подход 1 на RPE '+cy.rpe+', без бэк-офф';
+  if(/майо/i.test(t))return 'Разгрузка: без майо';
+ }
+ return t.replace('{RPE}',cy.rpe);
+}
 function cycleBar(d,cy){
  if(!cy)return '';
  var h='<div class="cyclebar'+(cy.deload?' deload':'')+'">'+(cy.deload
-  ?'<b>Неделя '+cy.week+' из '+cy.n+' — разгрузка:</b> топ-сет RPE '+esc(cy.rpe)+', без бэк-офф и майо'
-  :'<b>Неделя '+cy.week+' из '+cy.n+'</b> · топ-сет RPE '+esc(cy.rpe))+'</div>';
+  ?'<b>Цикл: неделя '+cy.week+' из '+cy.n+' — разгрузка:</b> топ-сет RPE '+esc(cy.rpe)+', без бэк-офф и майо'
+  :'<b>Цикл: неделя '+cy.week+' из '+cy.n+'</b> · топ-сет RPE '+esc(cy.rpe))+'</div>';
  if(!cy.deload){
   var drop=[];WL.forEach(function(it){if(topUpper(it.def)&&dropping(it.key))drop.push(it.def.n);});
   if(drop.length)h+='<div class="cyclebar warn">Топ-сет падает 2 тренировки подряд: '+esc(drop.join(', '))+'. По правилам — разгрузка досрочно</div>';
@@ -1012,7 +1040,7 @@ function cycleBar(d,cy){
 /* одна карточка: упражнение плана, замена или дополнительное */
 function cardHTML(i,it,prev,dm){
  var e=it.def, key=it.key;
- var mode=modeFor(e,dm);
+ var mode=modeFor(e,dm), cy=cycleInfo(), nt=noteText(e,cy);
  var isTime=(e.kind||'weight')==='time';
  var prevRec=null;
  if(mode){
@@ -1059,8 +1087,14 @@ function cardHTML(i,it,prev,dm){
   +(it.origin==='extra'?'<button type="button" class="xdel" data-xdel="'+i+'" aria-label="Убрать «'+esc(e.n)+'» из тренировки">✕</button>':'')
   +'</div>';
  var sub=it.origin==='swap'?'<div class="swapof">вместо: <s>'+esc(it.plan.n)+'</s><button type="button" class="linkbtn" data-unswap="'+i+'">↺ вернуть</button></div>':'';
- var meta='<div class="meta"><b>'+e.s+' × '+esc(e.r)+'</b> · отдых '+esc(e.rest)+(it.origin==='extra'?' · <span class="xtag">доп.</span>':'')+'</div>'
-  +(e.grip?'<div class="grip">Хват: '+esc(e.grip)+'</div>':'');
+ var meta='<div class="meta"><b>'+e.s+' × '+esc(e.r)+'</b> · отдых '+esc(e.rest)+(it.origin==='extra'?' · <span class="xtag">доп.</span>':'')+(/майо/i.test(nt)&&!(cy&&cy.deload)?' · <b>майо</b>':'')+'</div>';
+ /* хват и заметка программы — по нажатию «техника»; новое упражнение (ещё не делали) открыто сразу */
+ if(e.grip||nt){
+  var tOpen=techSt[key]!==undefined?techSt[key]:!lastRecFor(key,null);
+  meta='<div class="metarow">'+meta+'<button type="button" class="techbtn" data-tech="'+i+'" aria-expanded="'+tOpen+'" aria-controls="tech-'+i+'" aria-label="хват и техника: '+esc(e.n)+'">техника</button></div>'
+   +'<div class="tech" id="tech-'+i+'"'+(tOpen?'':' hidden')+'>'
+   +(e.grip?'<div class="grip">Хват: '+esc(e.grip)+'</div>':'')+(nt?'<div class="note">'+esc(nt)+'</div>':'')+'</div>';
+ }
  var unit=isTime?'сек':'кг', unitR=isTime?'сек':'повт';
  var wPh=mode?LOAD_MODES[mode].ph:unit;
  var wAria=mode==='bw'?'дополнительный груз':(mode==='assist'?'помощь гравитрона':(mode==='db2'?'вес одной гантели':'вес'));
@@ -1100,8 +1134,7 @@ function cardHTML(i,it,prev,dm){
   +sub+meta
   +modeBox(i,e,mode)
   +prline
-  +progHint(e,key,cycleInfo(),mode)
-  +(e.note?'<div class="note">'+esc(e.note)+'</div>':'')
+  +progHint(e,key,cy,mode)
   +prevCmt
   +'<div class="ex-btns">'+btns+'</div>'
   +cmtUI
@@ -1177,7 +1210,7 @@ function collect(){
    var wv=w?w.value:'', rv=r?r.value:'';
    sets.push([wv===''?'':+wv, rv===''?'':+rv]);
   }
-  var rec={ key:it.key, name:e.n, note:e.note||'', sets:sets };
+  var rec={ key:it.key, name:e.n, note:noteText(e,cycleInfo()), sets:sets };
   /* xs — сколько подходов было по плану: остальные добавлены («доп.») */
   if(nSets(it)>e.s)rec.xs=e.s;
   var cta=document.getElementById('cmt-'+i), cv=(cta?cta.value:'').trim().slice(0,CMT_MAX);
@@ -1511,37 +1544,41 @@ function ghGet(path){
   return txt;
  });
 }
-function ghRestore(){
- if(!GH.token){toast('[!] СНАЧАЛА ПОДКЛЮЧИ ТОКЕН');return;}
+/* облачные таблицы текущего профиля */
+function cloudFetch(){
  var sl=slugName(ME?ME.name:'persona');
- ghGet('trainings-'+sl+'.csv').then(function(tTxt){
-  return ghGet('measures-'+sl+'.csv').then(function(mTxt){
-   var ses=(tTxt?parseTrainCSV(tTxt):[]).map(sanitizeSession).filter(function(x){return x;});
-   var mes=(mTxt?parseMeasCSV(mTxt):[]).map(sanitizeMeasure).filter(function(x){return x;});
-   if(!ses.length&&!mes.length){toast('[!] В ОБЛАКЕ ПУСТО');return;}
-   if(!confirm('Восстановить из облака: тренировок '+ses.length+', замеров '+mes.length+'. Локальные записи не удаляются — будет слияние.'))return;
-   var localSessionKeys={};
-   /* дубликат = та же минута начала: dayId из CSV может не совпасть с локальным, если программа сменилась */
-   S.sessions.forEach(function(x){localSessionKeys[Math.floor(x.ts/60000)]=true;});
-   var localMeasureDates={};
-   S.measures.forEach(function(x){localMeasureDates[x.date]=true;});
-   var addS=0,addM=0;
-   ses.forEach(function(s){
-    var key=Math.floor(s.ts/60000);
-    if(localSessionKeys[key])return;
-    localSessionKeys[key]=true;
-    S.sessions.push(s);addS++;
-   });
-   mes.forEach(function(m){
-    if(localMeasureDates[m.date])return;
-    localMeasureDates[m.date]=true;
-    S.measures.push(m);addM++;
-   });
-   S.sessions.sort(function(a,b){return a.ts-b.ts;});
-   S.measures.sort(byMeas);
-   if(!saveS()){toast('[!] ОШИБКА СОХРАНЕНИЯ');return;}
-   renderTrain();renderMeasure();renderHome();
-   toast('[CLOUD] ВОССТАНОВЛЕНО: '+addS+' трен., '+addM+' зам.');
-  });
+ return Promise.all([ghGet('trainings-'+sl+'.csv'),ghGet('measures-'+sl+'.csv')]).then(function(t){
+  return {ses:(t[0]?parseTrainCSV(t[0]):[]).map(sanitizeSession).filter(Boolean),
+          mes:(t[1]?parseMeasCSV(t[1]):[]).map(sanitizeMeasure).filter(Boolean)};
+ });
+}
+/* чего нет на телефоне. Дубликат тренировки = та же минута начала (dayId из CSV может не совпасть, если программа сменилась), замера = та же дата */
+function cloudDiff(c){
+ var sk={},mk={};
+ S.sessions.forEach(function(x){sk[Math.floor(x.ts/60000)]=true;});
+ S.measures.forEach(function(x){mk[x.date]=true;});
+ return {
+  ses:c.ses.filter(function(s){var k=Math.floor(s.ts/60000);if(sk[k])return false;sk[k]=true;return true;}),
+  mes:c.mes.filter(function(m){if(mk[m.date])return false;mk[m.date]=true;return true;})
+ };
+}
+/* direct — из плашки на главной: без вопроса, записи только добавляются */
+function ghRestore(direct){
+ if(!GH.token){toast('[!] СНАЧАЛА ПОДКЛЮЧИ ТОКЕН');return;}
+ var id=ME.id;
+ return cloudFetch().then(function(c){
+  if(!ME||ME.id!==id)return;
+  if(!c.ses.length&&!c.mes.length){toast('[!] В ОБЛАКЕ ПУСТО');return;}
+  if(direct!==true&&!confirm('Восстановить из облака: тренировок '+c.ses.length+', замеров '+c.mes.length+'. Локальные записи не удаляются — будет слияние.'))return;
+  var n=cloudDiff(c), was=[S.sessions,S.measures];
+  S.sessions=S.sessions.concat(n.ses).sort(function(a,b){return a.ts-b.ts;});
+  S.measures=S.measures.concat(n.mes).sort(byMeas);
+  if(!saveS()){S.sessions=was[0];S.measures=was[1];toast('[!] ОШИБКА СОХРАНЕНИЯ');return;}
+  cloudNew=null;
+  if(typeof saveDraftDebounced!=='undefined'&&saveDraftDebounced.flush)saveDraftDebounced.flush();
+  pickDay();
+  renderTrain();renderMeasure();renderHome();
+  toast('[CLOUD] ВОССТАНОВЛЕНО: '+n.ses.length+' трен., '+n.mes.length+' зам.');
+  scheduleSync();
  }).catch(function(e){toast('[CLOUD] ОШИБКА: '+e);});
 }
