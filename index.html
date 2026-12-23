@@ -122,6 +122,10 @@
 </main>
 
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="edbox" role="dialog" aria-modal="true" aria-labelledby="ed-title">
+ <div class="edscroll"><h3 id="ed-title">Правка тренировки</h3><p id="ed-sub"></p><div id="ed-body"></div></div>
+ <div class="edbar"><button type="button" class="ghost" onclick="edCancel()">Отмена</button><button type="button" onclick="edSave()">Сохранить правки</button></div>
+</div>
 <div id="remModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="rem-title">
  <div class="mbox">
   <h3 id="rem-title">Напоминание о замере</h3>

@@ -875,6 +875,7 @@ function showView(v, ev, opts){
  fxTarget(x,y, apply);
 }
 addEventListener('popstate', e=>{
+ if(typeof edOnPop==='function'&&edOnPop())return;
  /* нет состояния (переход по #ссылке, например из уведомления) - берём экран из адреса */
  const hv = (location.hash||'').replace('#','');
  const v = (e.state && e.state.v && VALID_VIEWS.indexOf(e.state.v)>=0) ? e.state.v : (VALID_VIEWS.indexOf(hv)>=0 ? hv : 'home');

@@ -782,3 +782,46 @@ details.rules[open]>summary{margin-bottom:0}
 .setrow[aria-checked="true"] .sw{background:var(--green);border-color:var(--green)}
 .setrow[aria-checked="true"] .sw::after{transform:translateX(18px);background:var(--bg)}
 @media(prefers-reduced-motion:reduce){.sw,.sw::after{transition:none}}
+
+/* ==== v100: правка сохранённой тренировки ==== */
+.ses li .w.wset{white-space:normal;text-align:right;flex:0 1 auto;min-width:40%}
+.ses li .w.wset i{font-style:normal;white-space:nowrap}
+.sact{display:flex;gap:8px;margin-top:10px}
+.sact button{flex:1;min-height:44px;margin:0;border:1px solid var(--line-2);border-radius:10px;background:none;box-shadow:none;color:var(--txt);font:600 14px/1 var(--font-display);letter-spacing:0;text-transform:none;cursor:pointer}
+.sact .del{color:var(--bad)}
+#edbox{position:fixed;inset:0;z-index:160;display:none;flex-direction:column;background:var(--bg);color:var(--txt)}
+#edbox.on{display:flex}
+body.ed-on{overflow:hidden}
+body.ed-on #toast{z-index:170;bottom:90px}
+.edscroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:calc(var(--safe-t) + 16px) 12px 16px;width:100%;max-width:640px;margin:0 auto}
+#edbox h3{margin:0;font:700 20px/1.3 var(--font-display)}
+#ed-sub{margin:4px 0 14px;font-size:14px;line-height:1.4;color:var(--mut)}
+.edex{margin-bottom:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.edex h4{margin:0;font:600 16px/1.3 var(--font-display);overflow-wrap:anywhere}
+.edhint{margin-top:2px;font-size:13px;line-height:1.4;color:var(--mut)}
+.edrow{display:grid;grid-template-columns:20px minmax(0,1fr) minmax(0,1fr) 44px;gap:0 8px;align-items:center;margin-top:8px}
+.edrow.time{grid-template-columns:20px minmax(0,1fr) 44px}
+.edn{font:500 14px/1 var(--font-data);color:var(--mut)}
+.edf{display:flex;align-items:center;min-height:44px;margin:0;padding:0 10px 0 0;border:1px solid var(--field-line);border-radius:8px;background:var(--field-bg)}
+.edf:focus-within{border-color:var(--cyan)}
+.edf.ch{border-color:var(--amber)}
+.edf.bad{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
+.edf input{flex:1;width:100%;min-width:0;min-height:42px;padding:0 0 0 10px;border:0;outline:0;background:none;color:var(--txt);font:600 16px/1 var(--font-data);-moz-appearance:textfield}
+.edf input::-webkit-inner-spin-button,.edf input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.edf span{font-size:13px;color:var(--mut)}
+.edx{min-width:44px;min-height:44px;margin:0;padding:0;border:0;background:none;box-shadow:none;color:var(--mut);font-size:18px;cursor:pointer}
+.edrow.off .edf{opacity:.45}
+.edrow.off input{text-decoration:line-through}
+.edwas{grid-column:2/-1;font-size:13px;line-height:1.4;color:var(--amber)}
+.edwas:not(:empty){margin-top:4px}
+.edadd{width:100%;min-height:44px;margin:8px 0 0;border:1px dashed var(--dash);border-radius:8px;background:none;box-shadow:none;color:var(--mut);font:500 14px/1 var(--font-display);letter-spacing:0;text-transform:none;cursor:pointer}
+.edcl{display:block;margin:10px 0 0;font:500 13px/1.3 var(--font-display);color:var(--mut)}
+.edcl textarea{display:block;width:100%;margin-top:6px;padding:10px;border:1px solid var(--field-line);border-radius:8px;background:var(--field-bg);color:var(--txt);font:400 16px/1.4 var(--font-display);resize:vertical}
+.edcrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.edck{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;font-size:15px}
+.edck input{width:22px;height:22px;margin:0;accent-color:var(--green)}
+.edbar{display:flex;gap:8px;width:100%;max-width:640px;margin:0 auto;padding:10px 12px calc(env(safe-area-inset-bottom,0px) + 10px);border-top:1px solid var(--line);background:var(--bg)}
+.edbar button{flex:1.6;min-height:48px;margin:0;padding:0 10px;border:1px solid var(--red);border-radius:10px;background:var(--btn-1);color:#fff;font:600 15px/1.2 var(--font-display);letter-spacing:0;text-transform:none;cursor:pointer}
+.edbar button.ghost{flex:1;border-color:var(--line-2);background:none;color:var(--txt)}
+#edbox button:focus-visible,.sact button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+body[data-theme="tiffany-audrey"] .edbar button:not(.ghost){background:#0b6f69;border-color:#0b6f69}

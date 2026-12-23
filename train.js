@@ -1329,24 +1329,26 @@ function journal(){
     var set=ex.sets[t2];
     if(!setCounts(ex,set))continue;
     if(str)str+=', ';
+    str+='<i>';
     if(ex.mode==='bw')str+=(set[0]===''||+set[0]===0?'св.':'+'+fmtKg(+set[0]))+'×'+(set[1]||'–');
     else if(ex.mode==='assist')str+='пом.'+fmtKg(+set[0]||0)+'×'+(set[1]||'–');
-    else str+=(set[0]===''?'':set[0]+'×')+(set[1]||'–');
+    else str+=esc((set[0]===''?'':set[0]+'×')+(set[1]||'–'));
     if(ex.xs&&t2>=ex.xs)str+=' (доп.)';
+    str+='</i>';
    }
    var tag='';
    if(ex.origin==='swap'&&ex.swapOf)tag+='<i class="mtag sw">вместо: '+esc(ex.swapOf.name)+'</i>';
    if(ex.origin==='extra')tag+='<i class="mtag xt">доп.</i>';
    if(isLoadMode(ex.mode)&&ex.mode!=='db2')tag+='<i class="mtag">'+LOAD_MODES[ex.mode].short+(needsBW(ex.mode)&&ex.bw?' · вес '+fmtKg(ex.bw):'')+'</i>';
-   if(str)rows+='<li><span class="n">'+esc(ex.name)+tag+'</span><span class="w">'+esc(str)+'</span></li>';
+   if(str)rows+='<li><span class="n">'+esc(ex.name)+tag+'</span><span class="w wset">'+str+'</span></li>';
    if(str&&ex.cmt)rows+='<li class="cmt">'+esc(ex.cmt)+'</li>';
   }
   var c='';
   if(s.cardio)c='<li><span class="n">Кардио</span><span class="w">'+esc(s.cardio.done?(s.cardio.min!==''?s.cardio.min+' мин':'ДА'):'—')+'</span></li>';
   html+='<div class="ses"><div class="sh"><span class="d">'+new Date(s.ts).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+esc(dayLabel(s.dayTitle||''))+'</span>'
-   +'<span class="v">ТОННАЖ '+v.toLocaleString('ru-RU')+' кг</span>'+dl
-   +'<button class="delbtn" aria-label="удалить тренировку" onclick="delSession('+s.ts+')">✕</button></div>'
-   +'<ul>'+rows+c+'</ul></div>';
+   +'<span class="v">ТОННАЖ '+v.toLocaleString('ru-RU')+' кг</span>'+dl+'</div>'
+   +'<ul>'+rows+c+'</ul>'
+   +'<div class="sact"><button type="button" onclick="editSession('+s.ts+')">Изменить</button><button type="button" class="del" onclick="delSession('+s.ts+')">Удалить</button></div></div>';
  }
  el.innerHTML=html;
 }
@@ -1393,6 +1395,141 @@ function delSession(ts){
  if(!saveS()){S.sessions.splice(i,0,removed);return;}
  renderTrain();toast('ТРЕНИРОВКА УДАЛЕНА');scheduleSync();
 }
+/* ==== ПРАВКА СОХРАНЁННОЙ ТРЕНИРОВКИ ====
+   Меняются вес, повторы, заметка, число подходов и кардио. Дата, программа и упражнения — нет:
+   по времени начала тренировка сверяется с облаком. */
+var ed=null, edTrap=null, edSkipPop=false;
+function isTimeKey(key){
+ return Object.keys(PACKS).some(function(p){return PACKS[p].DAYS.some(function(d){return d.ex.some(function(e){return e.kind==='time'&&exKey(e.n)===key;});});});
+}
+function edVal(v){return v===''||v===undefined||v===null?'':String(v)}
+function edRow(i,k,set,time,wLab){
+ var w=set?edVal(set[0]):'', r=set?edVal(set[1]):'';
+ var f=function(n,v,u,lab){return '<label class="edf"><input type="number" min="0" step="any" inputmode="'+(n==='w'?'decimal':'numeric')+'" data-n="'+n+'" data-was="'+v+'" value="'+v+'" placeholder="–" aria-label="'+lab+', подход '+(k+1)+'"><span>'+u+'</span></label>';};
+ return '<div class="edrow'+(time?' time':'')+'" data-k="'+(set?k:'')+'"><span class="edn">'+(k+1)+'</span>'
+  +(time?'':f('w',w,'кг',wLab))+f('r',r,time?'сек':'повт',time?'секунды':'повторы')
+  +'<button type="button" class="edx" aria-label="убрать подход '+(k+1)+'">✕</button><div class="edwas" aria-live="polite"></div></div>';
+}
+function editSession(ts){
+ var s=S.sessions.find(function(x){return x.ts===ts;});if(!s||ed)return;
+ var h='';
+ (s.ex||[]).forEach(function(x,i){
+  var time=isTimeKey(x.key), m=recMode(x);
+  var hint=time?'':(m==='db2'?'вес одной гантели':(m==='assist'?'гравитрон: в поле помощь, кг':(m==='bw'?'свой вес: в поле — добавленный груз':'')));
+  h+='<div class="edex" data-i="'+i+'"><h4>'+esc(x.name)+'</h4>'+(hint?'<div class="edhint">'+hint+'</div>':'')
+   +'<div class="edsets">'+(x.sets||[]).map(function(st,k){return edRow(i,k,st,time,m==='assist'?'помощь':'вес');}).join('')+'</div>'
+   +'<button type="button" class="edadd">+ подход</button>'
+   +'<label class="edcl">Твоя заметка<textarea rows="2" maxlength="'+CMT_MAX+'" data-was="'+esc(x.cmt||'')+'">'+esc(x.cmt||'')+'</textarea></label></div>';
+ });
+ var c=s.cardio||{done:false,min:''};
+ h+='<div class="edex edcardio"><h4>Кардио</h4><div class="edcrow"><label class="edck"><input type="checkbox" id="ed-ck" data-was="'+(c.done?1:0)+'"'+(c.done?' checked':'')+'> сделано</label>'
+  +'<label class="edf"><input type="number" min="0" step="1" inputmode="numeric" id="ed-min" data-was="'+edVal(c.min)+'" value="'+edVal(c.min)+'" placeholder="–" aria-label="минуты кардио"><span>мин</span></label></div></div>';
+ var box=document.getElementById('edbox');
+ document.getElementById('ed-sub').textContent=new Date(s.ts).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+dayLabel(s.dayTitle||'');
+ document.getElementById('ed-body').innerHTML=h;
+ ed={ts:ts,y:scrollY,from:document.activeElement};
+ box.classList.add('on');document.body.classList.add('ed-on');box.querySelector('.edscroll').scrollTop=0;
+ edTrap=trapFocus(box,edCancel);
+ try{history.pushState({v:'train',ed:1},'','#train');}catch(e){}
+}
+function edDirty(){
+ var box=document.getElementById('edbox');
+ return !!box.querySelector('.edrow.off,.edrow[data-k=""]')||[].some.call(box.querySelectorAll('input,textarea'),function(i){return (i.type==='checkbox'?(i.checked?'1':'0'):(i.value.trim()||(i.validity&&i.validity.badInput?'?':'')))!==i.dataset.was.trim();});
+}
+/* back — закрыли кнопкой: снимаем и запись в истории браузера */
+function edClose(back){
+ document.getElementById('edbox').classList.remove('on');document.body.classList.remove('ed-on');
+ if(edTrap){edTrap();edTrap=null;}
+ var was=ed;ed=null;document.getElementById('ed-body').innerHTML='';
+ if(back&&history.state&&history.state.ed){edSkipPop=true;history.back();}
+ scrollTo(0,was.y);
+ if(was.from&&was.from.isConnected)was.from.focus({preventScroll:true});
+}
+function edCancel(){if(!edDirty()||confirm('Выйти без сохранения? Правки пропадут.'))edClose(true);}
+/* системная кнопка «назад»: true — событие обработано редактором */
+function edOnPop(){
+ if(edSkipPop){edSkipPop=false;return true;}
+ if(!ed)return false;
+ if(edDirty()&&!confirm('Выйти без сохранения? Правки пропадут.')){try{history.pushState({v:'train',ed:1},'','#train');}catch(e){}return true;}
+ edClose(false);return true;
+}
+function edMark(row){
+ var out=[];
+ row.querySelectorAll('input').forEach(function(i){
+  var ch=row.dataset.k!==''&&i.value!==i.dataset.was;
+  i.parentNode.classList.toggle('ch',ch);
+  if(ch)out.push((i.dataset.n==='w'?'вес: ':(row.classList.contains('time')?'секунды: ':'повторы: '))+(i.dataset.was===''?'пусто':i.dataset.was.replace('.',',')));
+ });
+ row.querySelector('.edwas').textContent=row.classList.contains('off')?'будет убран':(out.length?'было — '+out.join(', '):'');
+}
+function edErr(inp,msg){
+ inp.parentNode.classList.add('bad');inp.setAttribute('aria-invalid','true');
+ var w=inp.closest('.edrow');if(w)w.querySelector('.edwas').textContent=msg;else toast('[!] '+msg.toUpperCase());
+ inp.scrollIntoView({block:'center'});inp.focus({preventScroll:true});
+}
+function edSave(){
+ var i0=S.sessions.findIndex(function(x){return ed&&x.ts===ed.ts;});if(i0<0)return;
+ if(!edDirty()){toast('ИЗМЕНЕНИЙ НЕТ');edClose(true);return;}
+ var old=S.sessions[i0], s=JSON.parse(JSON.stringify(old)), gone=[], drop={};
+ var cards=document.querySelectorAll('#ed-body .edex[data-i]');
+ for(var c=0;c<cards.length;c++){
+  var x=s.ex[+cards[c].dataset.i], had=x.sets.some(function(q){return setCounts(x,q);}), sets=[], xs=0, rows=cards[c].querySelectorAll('.edrow');
+  for(var n=0;n<rows.length;n++){
+   var row=rows[n];if(row.classList.contains('off'))continue;
+   var time=row.classList.contains('time'), wi=row.querySelector('[data-n="w"]'), ri=row.querySelector('[data-n="r"]');
+   var k=row.dataset.k, orig=k===''?['','']:x.sets[+k];
+   var same=k!==''&&(!wi||wi.value===wi.dataset.was)&&ri.value===ri.dataset.was&&!ri.validity.badInput&&!(wi&&wi.validity.badInput);
+   var w=orig[0], r=orig[1];
+   if(!same){
+    if(wi&&(wi.validity.badInput||(wi.value!==''&&!(+wi.value>=0&&+wi.value<=1000))))return edErr(wi,'вес от 0 до 1000 кг');
+    if(ri.validity.badInput||(ri.value!==''&&!(+ri.value>=1&&+ri.value<=(time?3600:200)&&+ri.value%1===0)))return edErr(ri,time?'секунды от 1 до 3600':'повторы от 1 до 200, целое число');
+    w=wi?(wi.value===''?'':Math.round(+wi.value*100)/100):orig[0];r=ri.value===''?'':+ri.value;
+    if(r===''&&w!=='')return edErr(ri,'укажи повторы или убери подход крестиком');
+    if(r===''&&w==='')continue;
+    if(w===''&&(recMode(x)==='assist'||x.mode==='stack'))return edErr(wi,recMode(x)==='assist'?'укажи помощь, кг':'укажи вес');
+   }
+   sets.push([w,r]);if(k!==''&&x.xs&&+k<x.xs)xs++;
+  }
+  x.sets=sets;
+  /* xs — подходы по плану; остальные в журнале помечены «доп.» */
+  if(x.xs){if(xs>0&&xs<sets.length)x.xs=xs;else delete x.xs;}
+  var t=cards[c].querySelector('textarea').value.trim().slice(0,CMT_MAX);if(t)x.cmt=t;else delete x.cmt;
+  if(had&&!sets.some(function(q){return setCounts(x,q);})){gone.push(x.name);drop[cards[c].dataset.i]=1;}
+ }
+ var mi=document.getElementById('ed-min'), done=document.getElementById('ed-ck').checked;
+ if(mi.validity.badInput||(mi.value!==''&&!(+mi.value>=0&&+mi.value<=600)))return edErr(mi,'минуты от 0 до 600');
+ if(s.cardio||done||mi.value!=='')s.cardio={done:done,min:mi.value===''?'':Math.round(+mi.value)};
+ s.ex=s.ex.filter(function(x,i){return !drop[i];});
+ if(!s.ex.some(function(x){return x.sets.some(function(q){return setCounts(x,q);});})&&!(s.cardio&&s.cardio.done)){toast('[!] ТРЕНИРОВКА ПУСТАЯ — УДАЛИ ЕЁ В ЖУРНАЛЕ');return;}
+ if(gone.length&&!confirm('Без подходов упражнение пропадёт из этой тренировки: '+gone.join(', ')+'. Сохранить?'))return;
+ var before=csvRows(buildTrainCSV());
+ S.sessions[i0]=s;
+ if(!saveS()){S.sessions[i0]=old;return;}
+ /* строк стало меньше — разрешаем заменить облачную таблицу более короткой */
+ if(csvRows(buildTrainCSV())<before)allowOverwrite();
+ if(typeof saveDraftDebounced!=='undefined'&&saveDraftDebounced.flush)saveDraftDebounced.flush();
+ renderTrain();edClose(true);
+ var b=document.querySelector('#journal [onclick="editSession('+s.ts+')"]');if(b)b.focus({preventScroll:true});
+ toast('[OK] ПРАВКИ СОХРАНЕНЫ');scheduleSync();
+}
+document.getElementById('edbox').addEventListener('input',function(e){
+ e.target.parentNode.classList.remove('bad');e.target.removeAttribute('aria-invalid');
+ var r=e.target.closest('.edrow');if(r)edMark(r);
+});
+document.getElementById('edbox').addEventListener('click',function(e){
+ var b=e.target.closest('.edx,.edadd');if(!b)return;
+ var card=b.closest('.edex'), box=card.querySelector('.edsets');
+ if(b.classList.contains('edadd')){
+  if(box.children.length>=12){toast('[!] НЕ БОЛЬШЕ 12 ПОДХОДОВ');return;}
+  var i=+card.dataset.i, x=S.sessions.find(function(q){return q.ts===ed.ts;}).ex[i];
+  box.insertAdjacentHTML('beforeend',edRow(i,box.children.length,null,isTimeKey(x.key),recMode(x)==='assist'?'помощь':'вес'));
+  box.lastElementChild.querySelector('input').focus();return;
+ }
+ var row=b.closest('.edrow'), num=row.querySelector('.edn').textContent;
+ if(row.dataset.k===''){row.remove();[].forEach.call(box.children,function(r,n){r.querySelector('.edn').textContent=n+1;});card.querySelector('.edadd').focus();return;}
+ var off=row.classList.toggle('off');b.textContent=off?'↺':'✕';b.setAttribute('aria-label',(off?'вернуть':'убрать')+' подход '+num);
+ row.querySelectorAll('input').forEach(function(n){n.disabled=off;});edMark(row);
+});
 /* подход раскрывается и с клавиатуры */
 document.addEventListener('keydown',function(e){
  if((e.key==='Enter'||e.key===' ')&&e.target&&e.target.classList&&e.target.classList.contains('compact')){e.preventDefault();e.target.click();}
