@@ -109,12 +109,12 @@ document.addEventListener('change',function(e){
  var t=e.target;
  if(!t||!t.classList||!t.classList.contains('bw-in'))return;
  var v=parseFloat(String(t.value).replace(',','.'));
- if(!(v>=30&&v<=300)){toast('[!] ВЕС ТЕЛА: ОТ 30 ДО 300 КГ');t.focus();return;}
+ if(!(v>=30&&v<=300)){toast('Вес тела — от 30 до 300 кг','err');t.focus();return;}
  S.bodyweight={v:Math.round(v*10)/10,ts:Date.now()};
  if(!saveS())return;
  saveDraft();
  var y=scrollY;renderTrain({quiet:true});scrollTo(0,y);
- toast('ВЕС ТЕЛА СОХРАНЁН');
+ toast('Вес тела сохранён','ok');
 });
 
 /* ==== СОСТАВ ТРЕНИРОВКИ: план + замены + дополнительные ====
@@ -125,7 +125,7 @@ var EXTRA_REST='90 сек', EXTRA_MAX=10;
 function cleanName(s){return String(s||'').replace(/\s+/g,' ').trim().slice(0,60)}
 function normName(s){return String(s||'').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim()}
 function readDraft(){try{var d=JSON.parse(localStorage.getItem(DRAFT_KEY())||'null');return d&&typeof d==='object'?d:null;}catch(e){return null}}
-function writeDraft(d){try{localStorage.setItem(DRAFT_KEY(),JSON.stringify(d));return true;}catch(e){toast('[!] НЕ ХВАТАЕТ МЕСТА ДЛЯ ЧЕРНОВИКА');return false;}}
+function writeDraft(d){try{localStorage.setItem(DRAFT_KEY(),JSON.stringify(d));return true;}catch(e){toast('Не хватает места на телефоне','err',{sub:'Введённые подходы не сохранятся в черновик'});return false;}}
 function buildWL(d,draft){
  var swaps=(draft&&draft.swaps&&typeof draft.swaps==='object')?draft.swaps:{};
  var extras=(draft&&Array.isArray(draft.extras))?draft.extras:[];
@@ -182,10 +182,25 @@ function delSet(i){
  dr.addSets[it.key]=it.addN-1;
  if(!dr.addSets[it.key])delete dr.addSets[it.key];
  /* числа убранного подхода не возвращаются при следующем «+ подход» */
- if(Array.isArray(dr.ex))dr.ex.forEach(function(x){if(x&&x.key===it.key&&Array.isArray(x.sets))x.sets=x.sets.slice(0,nSets(it)-1);});
+ var gone=null, day=cur, id=ME.id, key=it.key, at=nSets(it)-1;
+ if(Array.isArray(dr.ex))dr.ex.forEach(function(x){if(x&&x.key===key&&Array.isArray(x.sets)){gone=x.sets[at]||null;x.sets=x.sets.slice(0,at);}});
  if(!writeDraft(dr))return;
  var y=scrollY;renderTrain({quiet:true});scrollTo(0,y);
- haptic(25);toast('ПОДХОД УБРАН');
+ haptic(25);
+ /* «Вернуть» дописывает только этот подход: всё, что введено после удаления, остаётся */
+ toast('Подход убран','undo',{undo:function(){undoDraft(id,day,function(d){
+  if(!d.addSets||typeof d.addSets!=='object')d.addSets={};
+  d.addSets[key]=(d.addSets[key]||0)+1;
+  d.ex.forEach(function(x){if(x&&x.key===key&&Array.isArray(x.sets)&&gone&&x.sets.length===at)x.sets.push(gone);});
+ });}});
+}
+function undoDraft(id,day,fix){
+ if(!ME||ME.id!==id)return;
+ if(cur!==day){if(!DAYS.some(function(d){return d.id===day;}))return;if(saveDraftDebounced.flush)saveDraftDebounced.flush();setDay(day);}
+ saveDraft();
+ var d=readDraft()||{ex:[]};d.day=cur;if(!d.ts)d.ts=Date.now();if(!Array.isArray(d.ex))d.ex=[];
+ fix(d);if(!writeDraft(d))return;
+ keepY(function(){renderTrain({quiet:true});});haptic(25);
 }
 function toggleCmt(i){
  var box=document.getElementById('cmtbox-'+i), b=document.querySelector('[data-cmtopen="'+i+'"]');
@@ -313,7 +328,7 @@ function applySwap(i,name){
  if(!writeDraft(dr))return;
  var y=scrollY;renderTrain({quiet:true});scrollTo(0,y);
  haptic(25);
- toast(k===it.planKey?'ВОЗВРАЩЕНО ПО ПЛАНУ':'ЗАМЕНЕНО: '+nm.toUpperCase());
+ toast(k===it.planKey?'Возвращено по плану':'Упражнение заменено','ok',{sub:nm});
  var h=document.querySelector('#workout .ex[data-e="'+i+'"] h3');if(h){h.setAttribute('tabindex','-1');h.focus({preventScroll:true});}
 }
 function unswap(i){var it=WL[i];if(it&&it.origin==='swap')applySwap(i,it.plan.n);}
@@ -384,19 +399,27 @@ function addExtra(){
  var card=document.querySelector('#workout .ex[data-e="'+idx+'"]');
  if(card){card.scrollIntoView({block:'center',behavior:fxOK()?'smooth':'auto'});var h=card.querySelector('h3');if(h){h.setAttribute('tabindex','-1');h.focus({preventScroll:true});}}
  haptic(25);
- toast('ДОБАВЛЕНО: '+nm.toUpperCase());
+ toast('Упражнение добавлено','ok',{sub:nm});
 }
 function removeExtra(i){
  var it=WL[i];if(!it||it.origin!=='extra')return;
- var typed=[].slice.call(document.querySelectorAll('#workout input[data-e="'+i+'"][data-f]')).some(function(inp){return inp.value!=='';});
- if(typed&&!confirm('Убрать «'+it.def.n+'» из тренировки? Введённые подходы пропадут.'))return;
  saveDraft();
  var dr=readDraft()||{ex:[]};
+ var id=ME.id, day=cur, key=it.key, pos=-1, ext=null;
+ (dr.extras||[]).forEach(function(x,n){if(exKey(cleanName(x&&x.name))===key){pos=n;ext=x;}});
+ var exr=(dr.ex||[]).filter(function(x){return x&&x.key===key;})[0], cm=(dr.cmts||{})[key], ad=(dr.addSets||{})[key];
  dr.extras=(dr.extras||[]).filter(function(x){return exKey(cleanName(x&&x.name))!==it.key;});
  dr.ex=(dr.ex||[]).filter(function(x){return x&&x.key!==it.key;});
  if(!writeDraft(dr))return;
  var y=scrollY;renderTrain({quiet:true});scrollTo(0,y);
- toast('УПРАЖНЕНИЕ УБРАНО');
+ toast('Упражнение убрано','undo',{sub:it.def.n,undo:function(){undoDraft(id,day,function(d){
+  if(!Array.isArray(d.extras))d.extras=[];
+  if(!ext||d.extras.some(function(x){return exKey(cleanName(x&&x.name))===key;}))return;
+  d.extras.splice(pos,0,ext);
+  d.ex=d.ex.filter(function(x){return x&&x.key!==key;});if(exr)d.ex.push(exr);
+  if(cm){d.cmts=d.cmts||{};d.cmts[key]=cm;}
+  if(ad){d.addSets=d.addSets||{};d.addSets[key]=ad;}
+ });}});
 }
 
 /* делегированные обработчики: без inline onclick — названия упражнений не попадают в JS-строки */
@@ -570,7 +593,7 @@ function draftPlate(){
  var w=document.getElementById('workout');
  if(w&&w.parentNode)w.parentNode.insertBefore(d,w);
 }
-function dropDraftAndRender(){dropDraft();renderTrain();toast('ЧЕРНОВИК ОЧИЩЕН');}
+function dropDraftAndRender(){dropDraft();renderTrain();toast('Черновик очищен','ok');}
 
 /* ==== раскрытие компактной строки подхода ==== */
 document.addEventListener('click',function(e){
@@ -756,7 +779,7 @@ function restRing(){
 function startRestFor(i){
  var e=WL[i]&&WL[i].def; if(!e)return;
  var sec=restParse(e.rest);
- if(!sec){toast('[!] ДЛЯ ЭТОГО УПРАЖНЕНИЯ ОТДЫХ НЕ ЗАДАН');return;}
+ if(!sec){toast('Для этого упражнения отдых не задан','info');return;}
  startRest(sec,e.n);
 }
 function startRest(sec,label){
@@ -767,6 +790,7 @@ function startRest(sec,label){
  w.querySelector('#rt-label').textContent=label||'ОТДЫХ';
  w.classList.add('on');
  document.body.classList.add('resting');
+ document.documentElement.style.setProperty('--rest-h',w.offsetHeight+'px');
  try{
   if(!restAC)restAC=new (window.AudioContext||window.webkitAudioContext)();
   if(restAC.state==='suspended')restAC.resume();
@@ -797,7 +821,7 @@ function finishRest(){
  stopRest();
  haptic([250,120,250]);
  restBeep();
- toast('[T] ОТДЫХ ОКОНЧЕН — РАБОТАТЬ!');
+ toast('Отдых окончен','info',{sub:'Следующий подход'});
  eyeFlare();
 }
 function stopRest(){
@@ -1210,7 +1234,7 @@ function copyPrev(i){
   }
   if(prev){for(var z2=0;z2<prev.ex.length;z2++){if(prev.ex[z2].key===key){prevEx=prev.ex[z2];break;}}}
  }
- if(!prevEx||!Array.isArray(prevEx.sets)){if(cm)toast('[!] В РЕЖИМЕ «'+LOAD_MODES[cm].short.toUpperCase()+'» ЗАПИСЕЙ ЕЩЁ НЕТ');return;}
+ if(!prevEx||!Array.isArray(prevEx.sets)){if(cm)toast('В режиме «'+LOAD_MODES[cm].short+'» записей ещё нет','info');return;}
  for(var k=0;k<prevEx.sets.length;k++){
   var set=prevEx.sets[k];
   var wi=document.querySelector('input[data-e="'+i+'"][data-s="'+k+'"][data-f="w"]');
@@ -1219,7 +1243,7 @@ function copyPrev(i){
   if(ri&&set[1]!==''){ri.value=set[1];ri.dataset.inherited='false';}
   refreshCompactRow(i,k);
  }
- toast('[<<] ПОСЛЕДНИЕ ВЕСА ПОДСТАВЛЕНЫ');
+ toast('Последние веса подставлены','ok');
  saveDraftDebounced();
 }
 
@@ -1257,17 +1281,17 @@ function openSetBox(i,k){
  return box;
 }
 
-function save(){
+function save(force){
  var ex=collect();
  var inputs=[].slice.call(document.querySelectorAll('#workout input[data-f]'));
  var anyVal=inputs.some(function(i){return i.value!=='';});
  var touched=inputs.some(function(i){return i.value!==''&&i.dataset.inherited!=='true';});
- if(!anyVal){toast('[!] ЗАПОЛНИ ВЕСА');return}
+ if(!anyVal){toast('Заполни хотя бы один подход','err');return}
  for(var b1=0;b1<ex.length;b1++){
   var bx=ex[b1];
   /* без веса тела нагрузку в «своём весе» и на гравитроне не посчитать — неполные данные не пишем */
   if(needsBW(bx.mode)&&!bx.bw&&bx.sets.some(function(st){return setCounts(bx,st);})){
-   toast('[!] ВВЕДИ ВЕС ТЕЛА: '+bx.name.toUpperCase());
+   toast('Введи вес тела','err',{sub:bx.name});
    var bin=document.querySelector('#workout .ex[data-e="'+bx._i+'"] .bw-in');
    if(bin){bin.scrollIntoView({block:'center'});bin.focus({preventScroll:true});}
    return;
@@ -1276,7 +1300,7 @@ function save(){
   if(bx.origin&&!needsBW(bx.mode)&&bx._kind==='weight'){
    for(var b2=0;b2<bx.sets.length;b2++){
     if(bx.sets[b2][1]!==''&&bx.sets[b2][0]===''){
-     toast('[!] УКАЖИ ВЕС: '+bx.name.toUpperCase()+', ПОДХОД '+(b2+1)+' (0 — БЕЗ ВЕСА)');
+     toast('Укажи вес в подходе '+(b2+1),'err',{sub:bx.name+'. Без веса — поставь 0'});
      var box=openSetBox(bx._i,b2);
      var wi=document.querySelector('input[data-e="'+bx._i+'"][data-s="'+b2+'"][data-f="w"]');
      if(wi){wi.classList.add('bad');setTimeout(function(){wi.focus({preventScroll:true});},60);}
@@ -1286,17 +1310,17 @@ function save(){
    }
   }
  }
- if(!touched&&!confirm('Ни одно поле не изменено — записать тренировку, идентичную прошлой?'))return;
+ if(!touched&&force!==true){ask({t:'Записать как в прошлый раз?',m:'Ты не изменил ни одного поля: тренировка будет такой же, как прошлая.',ok:'Записать'}).then(function(y){if(y)save(true);});return;}
  /* добавленное, но не выполненное упражнение в журнал не пишем */
  ex=ex.filter(function(x){return x.origin!=='extra'||x.sets.some(function(st){return setCounts(x,st);});});
  ex.forEach(function(x){delete x._i;delete x._kind;});
  /* рекорд — по тому же упражнению и в том же режиме, и только если история уже есть */
- var pr=false;
+ var pr=false, prs=[];
  for(var c1=0;c1<ex.length;c1++){
   var c=ex[c1], now=topSet(c);
   if(!now)continue;
   var old=exStats(c.key,c.mode||null).best;
-  if(old&&now.score>old.score&&(c.mode||now.score>0))pr=true;
+  if(old&&now.score>old.score&&(c.mode||now.score>0)){pr=true;prs.push(c.name+': '+(c.mode==='assist'?'помощь ':(c.mode==='bw'&&+now.set[0]>0?'+':''))+(c.mode==='bw'&&!+now.set[0]?'свой вес':fmtKg(+now.set[0]||0))+' × '+(now.set[1]||'–'));}
  }
  var mv=document.getElementById('ck-min').value;
  var cardio={done:document.getElementById('ck-done').checked, min:mv===''?'':+mv};
@@ -1311,7 +1335,7 @@ function save(){
  if(!saveS()){S.sessions.pop();return;}
  dropDraft();
  renderTrain();
- toast(pr?'[PR] НОВЫЙ РЕКОРД!':'[OK] ЗАПИСАНО В ЖУРНАЛ');
+ if(prs.length)toast(prs.length>1?'Новые рекорды: '+prs.length:'Новый рекорд','pr',{sub:prs[0]+(prs.length>1?' и ещё '+(prs.length-1):'')});else toast('Тренировка записана','ok');
  var b=document.querySelector('#view-train .actions button');
  var r=b?b.getBoundingClientRect():null;
  fireReward(r?r.left+r.width/2:innerWidth/2, r?r.top+r.height/2:innerHeight/2, pr);
@@ -1323,7 +1347,7 @@ function clearInputs(){
  dropDraft();
  var plate=document.getElementById('draftplate');if(plate)plate.remove();
  refreshAllCompacts();
- toast('ПОЛЯ ОЧИЩЕНЫ');
+ toast('Поля очищены','ok');
 }
 
 function journal(){
@@ -1379,7 +1403,7 @@ function journal(){
 function exportJ(){
  var b=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});
  var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='iron-log.json';a.click();
- toast('[>>] ФАЙЛ СОХРАНЁН');
+ toast('Файл сохранён','ok');
 }
 document.getElementById('fileIn').addEventListener('change',function(e){
  var f=e.target.files[0]; if(!f)return;
@@ -1400,23 +1424,41 @@ document.getElementById('fileIn').addEventListener('change',function(e){
    });
    S.sessions.sort(function(a,b){return a.ts-b.ts;});
    S.measures.sort(byMeas);
-   if(!saveS()){toast('[!] ОШИБКА СОХРАНЕНИЯ');e.target.value='';return;}
+   if(!saveS()){e.target.value='';return;}
    renderTrain();renderMeasure();
-   toast('[<<] ИМПОРТ: '+imported+' записей'+(skipped?', отклонено '+skipped:''));
+   toast('Загружено записей: '+imported,'ok',{sub:skipped?'Пропущено (уже есть или с ошибкой): '+skipped:''});
    scheduleSync();
-  }catch(err){toast('[!] ФАЙЛ ПОВРЕЖДЁН ИЛИ СОДЕРЖИТ НЕДОПУСТИМЫЕ ДАННЫЕ');}
+  }catch(err){toast('Файл не подошёл','err',{sub:'Он повреждён или это не выгрузка журнала'});}
   e.target.value='';
- }).catch(function(){toast('[!] НЕ ЧИТАЕТСЯ ФАЙЛ');e.target.value='';});
+ }).catch(function(){toast('Файл не читается','err');e.target.value='';});
 });
-function clearJ(){if(confirm('Удалить все тренировки журнала? (замеры останутся)')){S.sessions=[];allowOverwrite();if(saveS()){renderTrain();toast('ЖУРНАЛ ОЧИЩЕН');scheduleSync();}}}
+function clearJ(){
+ var n=S.sessions.length;if(!n){toast('Журнал и так пустой');return;}
+ ask({t:'Очистить журнал?',m:'Удалится: '+n+' '+plural(n,'тренировка','тренировки','тренировок')+'. Вернуть их не получится. Замеры останутся.',ok:'Удалить всё',danger:true}).then(function(y){
+  if(!y)return;
+  if(saveDraftDebounced.flush)saveDraftDebounced.flush();
+  var was=S.sessions;S.sessions=[];
+  if(!saveS()){S.sessions=was;return;}
+  allowOverwrite();renderTrain();toast('Журнал очищен','ok');scheduleSync();
+ });
+}
+function keepY(f){var y=scrollY;f();scrollTo(0,y);}
 function delSession(ts){
  var i=-1;for(var n=0;n<S.sessions.length;n++){if(S.sessions[n].ts===ts){i=n;break;}}
  if(i<0)return;
- if(!confirm('Удалить эту тренировку из журнала?'))return;
- var removed=S.sessions.splice(i,1)[0];
+ if(saveDraftDebounced.flush)saveDraftDebounced.flush();
+ var removed=S.sessions.splice(i,1)[0], back=undoFlag();
  allowOverwrite();
  if(!saveS()){S.sessions.splice(i,0,removed);return;}
- renderTrain();toast('ТРЕНИРОВКА УДАЛЕНА');scheduleSync();
+ keepY(renderTrain);scheduleSync();
+ toast('Тренировка удалена','undo',{undo:function(){
+  if(!back.ok()||S.sessions.some(function(x){return x.ts===ts;}))return;
+  if(saveDraftDebounced.flush)saveDraftDebounced.flush();
+  S.sessions.push(removed);S.sessions.sort(function(a,b){return a.ts-b.ts;});
+  if(!saveS()){S.sessions.splice(S.sessions.indexOf(removed),1);return;}
+  back.restore();keepY(renderTrain);if(document.body.dataset.view==='home')renderHome();
+  toast('Тренировка возвращена','ok');scheduleSync();
+ }});
 }
 /* ==== ПРАВКА СОХРАНЁННОЙ ТРЕНИРОВКИ ====
    Меняются вес, повторы, заметка, число подходов и кардио. Дата, программа и упражнения — нет:
@@ -1468,12 +1510,13 @@ function edClose(back){
  scrollTo(0,was.y);
  if(was.from&&was.from.isConnected)was.from.focus({preventScroll:true});
 }
-function edCancel(){if(!edDirty()||confirm('Выйти без сохранения? Правки пропадут.'))edClose(true);}
+function edAsk(){return ask({t:'Выйти без сохранения?',m:'Правки этой тренировки пропадут.',ok:'Выйти',no:'Остаться',danger:true});}
+function edCancel(){if(!edDirty()){edClose(true);return;}edAsk().then(function(y){if(y&&ed)edClose(true);});}
 /* системная кнопка «назад»: true — событие обработано редактором */
 function edOnPop(){
  if(edSkipPop){edSkipPop=false;return true;}
  if(!ed)return false;
- if(edDirty()&&!confirm('Выйти без сохранения? Правки пропадут.')){try{history.pushState({v:'train',ed:1},'','#train');}catch(e){}return true;}
+ if(edDirty()){try{history.pushState({v:'train',ed:1},'','#train');}catch(e){}edCancel();return true;}
  edClose(false);return true;
 }
 function edMark(row){
@@ -1487,12 +1530,12 @@ function edMark(row){
 }
 function edErr(inp,msg){
  inp.parentNode.classList.add('bad');inp.setAttribute('aria-invalid','true');
- var w=inp.closest('.edrow');if(w)w.querySelector('.edwas').textContent=msg;else toast('[!] '+msg.toUpperCase());
+ var w=inp.closest('.edrow');if(w)w.querySelector('.edwas').textContent=msg;else toast(msg.charAt(0).toUpperCase()+msg.slice(1),'err');
  inp.scrollIntoView({block:'center'});inp.focus({preventScroll:true});
 }
-function edSave(){
+function edSave(force){
  var i0=S.sessions.findIndex(function(x){return ed&&x.ts===ed.ts;});if(i0<0)return;
- if(!edDirty()){toast('ИЗМЕНЕНИЙ НЕТ');edClose(true);return;}
+ if(!edDirty()){toast('Изменений нет','info');edClose(true);return;}
  var old=S.sessions[i0], s=JSON.parse(JSON.stringify(old)), gone=[], drop={};
  var cards=document.querySelectorAll('#ed-body .edex[data-i]');
  for(var c=0;c<cards.length;c++){
@@ -1523,8 +1566,8 @@ function edSave(){
  if(mi.validity.badInput||(mi.value!==''&&!(+mi.value>=0&&+mi.value<=600)))return edErr(mi,'минуты от 0 до 600');
  if(s.cardio||done||mi.value!=='')s.cardio={done:done,min:mi.value===''?'':Math.round(+mi.value)};
  s.ex=s.ex.filter(function(x,i){return !drop[i];});
- if(!s.ex.some(function(x){return x.sets.some(function(q){return setCounts(x,q);});})&&!(s.cardio&&s.cardio.done)){toast('[!] ТРЕНИРОВКА ПУСТАЯ — УДАЛИ ЕЁ В ЖУРНАЛЕ');return;}
- if(gone.length&&!confirm('Без подходов упражнение пропадёт из этой тренировки: '+gone.join(', ')+'. Сохранить?'))return;
+ if(!s.ex.some(function(x){return x.sets.some(function(q){return setCounts(x,q);});})&&!(s.cardio&&s.cardio.done)){toast('В тренировке ничего не осталось','err',{sub:'Чтобы убрать её совсем, нажми «Удалить» в журнале'});return;}
+ if(gone.length&&force!==true){ask({t:gone.length>1?'Убрать упражнения из тренировки?':'Убрать упражнение из тренировки?',m:'Без подходов пропадёт: '+gone.join(', ')+'.',ok:'Сохранить без него'.replace('него',gone.length>1?'них':'него')}).then(function(y){if(y&&ed)edSave(true);});return;}
  var before=csvRows(buildTrainCSV());
  S.sessions[i0]=s;
  if(!saveS()){S.sessions[i0]=old;return;}
@@ -1533,7 +1576,7 @@ function edSave(){
  if(typeof saveDraftDebounced!=='undefined'&&saveDraftDebounced.flush)saveDraftDebounced.flush();
  renderTrain();edClose(true);
  var b=document.querySelector('#journal [onclick="editSession('+s.ts+')"]');if(b)b.focus({preventScroll:true});
- toast('[OK] ПРАВКИ СОХРАНЕНЫ');scheduleSync();
+ toast('Правки сохранены','ok');scheduleSync();
 }
 document.getElementById('edbox').addEventListener('input',function(e){
  e.target.parentNode.classList.remove('bad');e.target.removeAttribute('aria-invalid');
@@ -1543,7 +1586,7 @@ document.getElementById('edbox').addEventListener('click',function(e){
  var b=e.target.closest('.edx,.edadd');if(!b)return;
  var card=b.closest('.edex'), box=card.querySelector('.edsets');
  if(b.classList.contains('edadd')){
-  if(box.children.length>=12){toast('[!] НЕ БОЛЬШЕ 12 ПОДХОДОВ');return;}
+  if(box.children.length>=12){toast('Не больше 12 подходов','err');return;}
   var i=+card.dataset.i, x=S.sessions.find(function(q){return q.ts===ed.ts;}).ex[i];
   box.insertAdjacentHTML('beforeend',edRow(i,box.children.length,null,isTimeKey(x.key),recMode(x)==='assist'?'помощь':'вес'));
   box.lastElementChild.querySelector('input').focus();return;
@@ -1724,21 +1767,24 @@ function cloudDiff(c){
 }
 /* direct — из плашки на главной: без вопроса, записи только добавляются */
 function ghRestore(direct){
- if(!GH.token){toast('[!] СНАЧАЛА ПОДКЛЮЧИ ТОКЕН');return;}
+ if(!GH.token){toast('Сначала подключи токен GitHub','err');return;}
  var id=ME.id;
  return cloudFetch().then(function(c){
   if(!ME||ME.id!==id)return;
-  if(!c.ses.length&&!c.mes.length){toast('[!] В ОБЛАКЕ ПУСТО');return;}
-  if(direct!==true&&!confirm('Восстановить из облака: тренировок '+c.ses.length+', замеров '+c.mes.length+'. Локальные записи не удаляются — будет слияние.'))return;
+  if(!c.ses.length&&!c.mes.length){toast('В облаке пусто','info');return;}
+  if(direct!==true)return ask({t:'Восстановить из облака?',m:'В облаке тренировок: '+c.ses.length+', замеров: '+c.mes.length+'. Добавятся только те, которых нет на телефоне, ничего не удалится.',ok:'Восстановить'}).then(function(y){if(y&&ME&&ME.id===id)merge(c);});
+  merge(c);
+ }).catch(function(e){toast('Не удалось загрузить из облака','err',{sub:cloudErr(e)});});
+ function merge(c){
   var n=cloudDiff(c), was=[S.sessions,S.measures];
   S.sessions=S.sessions.concat(n.ses).sort(function(a,b){return a.ts-b.ts;});
   S.measures=S.measures.concat(n.mes).sort(byMeas);
-  if(!saveS()){S.sessions=was[0];S.measures=was[1];toast('[!] ОШИБКА СОХРАНЕНИЯ');return;}
+  if(!saveS()){S.sessions=was[0];S.measures=was[1];return;}
   cloudNew=null;
   if(typeof saveDraftDebounced!=='undefined'&&saveDraftDebounced.flush)saveDraftDebounced.flush();
   pickDay();
   renderTrain();renderMeasure();renderHome();
-  toast('[CLOUD] ВОССТАНОВЛЕНО: '+n.ses.length+' трен., '+n.mes.length+' зам.');
+  n.ses.length||n.mes.length?toast('Загружено из облака','ok',{sub:'Тренировок: '+n.ses.length+', замеров: '+n.mes.length}):toast('Всё уже на телефоне','ok');
   scheduleSync();
- }).catch(function(e){toast('[CLOUD] ОШИБКА: '+e);});
+ }
 }

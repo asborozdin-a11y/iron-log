@@ -28,12 +28,12 @@ function saveMeasure(){
   var raw=el?el.value:'';
   if(raw!==''){v[mt.k]=+raw;any=true;}
  });
- if(!any){toast('[!] ЗАПОЛНИ ХОТЯ БЫ ОДНУ МЕТРИКУ');return false;}
+ if(!any){toast('Заполни хотя бы одно поле','err');return false;}
  S.measures.push({ts:Date.now(),date:date,v:v});
  S.measures.sort(byMeas);
  if(!saveS()){S.measures.pop();return false;}
  renderMeasure();renderHome();
- toast('[OK] ЗАМЕР СОХРАНЁН');
+ toast('Замер сохранён','ok');
  scheduleSync();
  return false;
 }
@@ -59,13 +59,26 @@ document.addEventListener('keydown',function(e){
 function delMeasure(ts){
  var i=-1;for(var n=0;n<S.measures.length;n++){if(S.measures[n].ts===ts){i=n;break;}}
  if(i<0)return;
- if(!confirm('Удалить этот замер?'))return;
- var removed=S.measures.splice(i,1)[0];
+ var removed=S.measures.splice(i,1)[0], back=undoFlag();
  allowOverwrite();
  if(!saveS()){S.measures.splice(i,0,removed);return;}
- renderMeasure();renderHome();toast('ЗАМЕР УДАЛЁН');scheduleSync();
+ renderMeasure();renderHome();scheduleSync();
+ toast('Замер удалён','undo',{undo:function(){
+  if(!back.ok()||S.measures.some(function(x){return x.ts===ts;}))return;
+  S.measures.push(removed);S.measures.sort(byMeas);
+  if(!saveS()){S.measures.splice(S.measures.indexOf(removed),1);return;}
+  back.restore();renderMeasure();renderHome();toast('Замер возвращён','ok');scheduleSync();
+ }});
 }
-function clearMeas(){if(confirm('Удалить все замеры?')){S.measures=[];allowOverwrite();if(saveS()){renderMeasure();renderHome();toast('ЗАМЕРЫ ОЧИЩЕНЫ');scheduleSync();}}}
+function clearMeas(){
+ var n=S.measures.length;if(!n){toast('Замеров нет');return;}
+ ask({t:'Удалить все замеры?',m:'Удалится: '+n+' '+plural(n,'замер','замера','замеров')+'. Вернуть их не получится. Тренировки останутся.',ok:'Удалить всё',danger:true}).then(function(y){
+  if(!y)return;
+  var was=S.measures;S.measures=[];
+  if(!saveS()){S.measures=was;return;}
+  allowOverwrite();renderMeasure();renderHome();toast('Замеры удалены','ok');scheduleSync();
+ });
+}
 function renderMeasCharts(){
  var host=document.getElementById('measHist');
  if(!host)return;

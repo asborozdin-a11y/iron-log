@@ -825,3 +825,32 @@ body.ed-on #toast{z-index:170;bottom:90px}
 .edbar button.ghost{flex:1;border-color:var(--line-2);background:none;color:var(--txt)}
 #edbox button:focus-visible,.sact button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 body[data-theme="tiffany-audrey"] .edbar button:not(.ghost){background:#0b6f69;border-color:#0b6f69}
+
+/* ==== v102: сообщения и вопросы ==== */
+#toast{left:12px;right:12px;bottom:calc(var(--nav-h,64px) + 12px + var(--safe-b));z-index:330;display:flex;align-items:center;gap:10px;max-width:440px;min-height:52px;margin:0 auto;padding:6px 12px;
+ transform:translateY(16px);visibility:hidden;opacity:0;transition:opacity .2s,transform .2s,visibility 0s .2s;pointer-events:none;
+ background:var(--card);border:1px solid var(--dash);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.45);color:var(--txt);font:500 15px/1.35 var(--font-display);letter-spacing:0;text-align:left}
+#toast.show{transform:none;visibility:visible;opacity:1;transition:opacity .2s,transform .2s}
+#toast.show button{pointer-events:auto}
+body[data-view="train"] #toast{bottom:calc(var(--nav-h,64px) + 64px + var(--safe-b))}
+body.resting #toast{bottom:calc(var(--rest-h,150px) + 12px)}
+body.ed-on #toast{z-index:330;bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+#toast svg{flex:0 0 22px;width:22px;height:22px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#toast .t-x{flex:1;min-width:0;padding:4px 0;overflow-wrap:anywhere}
+#toast small{display:block;margin-top:1px;font-size:13px;line-height:1.35;color:var(--mut)}
+#toast.t-ok svg{stroke:var(--green)}
+#toast.t-pr{border-color:var(--amber)}#toast.t-pr svg{stroke:var(--amber)}
+#toast.t-err{border-color:var(--bad)}#toast.t-err svg{stroke:var(--bad)}
+#toast button{flex:0 0 auto;min-width:44px;min-height:44px;margin:0 -6px 0 0;padding:0 8px;border:0;background:none;box-shadow:none;color:var(--txt);font:600 15px/1 var(--font-display);letter-spacing:0;text-transform:none;cursor:pointer}
+#toast .t-act{text-decoration:underline;text-underline-offset:4px}
+#toast .t-close{color:var(--mut)}
+#toast button:focus-visible,.askbtn button:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+#ask{z-index:340}
+.askbox{width:100%;max-width:370px;padding:18px;border:1px solid var(--dash);border-radius:14px;background:var(--card);color:var(--txt)}
+.askbox h3{margin:0;font:600 18px/1.3 var(--font-display);letter-spacing:0;text-transform:none}
+.askbox p{margin:8px 0 18px;font:400 15px/1.45 var(--font-display);color:var(--mut);overflow-wrap:anywhere}
+.askbtn{display:flex;gap:8px}
+.askbtn button{flex:1;min-height:48px;margin:0;padding:6px 10px;border:1px solid var(--dash);border-radius:10px;background:none;box-shadow:none;color:var(--txt);font:600 15px/1.2 var(--font-display);letter-spacing:0;text-transform:none;cursor:pointer}
+#ask-ok{border-color:var(--cyan)}
+#ask-ok.danger{border-color:var(--bad);color:var(--bad)}
+@media(prefers-reduced-motion:reduce){#toast{transform:none;transition:none}}

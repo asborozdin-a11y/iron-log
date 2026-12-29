@@ -121,7 +121,10 @@
  </section>
 </main>
 
-<div id="toast" role="status" aria-live="polite"></div>
+<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="ask" class="modal" role="alertdialog" aria-modal="true" aria-labelledby="ask-t" aria-describedby="ask-m">
+ <div class="askbox"><h3 id="ask-t"></h3><p id="ask-m"></p><div class="askbtn"><button type="button" id="ask-no" onclick="askDone(false)">Отмена</button><button type="button" id="ask-ok" onclick="askDone(true)">Да</button></div></div>
+</div>
 <div id="edbox" role="dialog" aria-modal="true" aria-labelledby="ed-title">
  <div class="edscroll"><h3 id="ed-title">Правка тренировки</h3><p id="ed-sub"></p><div id="ed-body"></div></div>
  <div class="edbar"><button type="button" class="ghost" onclick="edCancel()">Отмена</button><button type="button" onclick="edSave()">Сохранить правки</button></div>

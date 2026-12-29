@@ -60,7 +60,7 @@ function applyTheme(t){document.body.dataset.theme=t;FXC=(THEMES[t]||THEMES.term
 function setTheme(t){
  if(!ME)return; ME.theme=t;
  const p=personaById(ME.id); if(p){p.theme=t;savePersonas();}
- applyTheme(t);renderProfile(); toast('[OK] ТЕМА: '+t.toUpperCase());
+ applyTheme(t);renderProfile();
 }
 
 /* ==== PIN ==== */
@@ -73,7 +73,7 @@ async function pinVerify(pin,p){return !!(p&&p.pinHash)&&(await pinHashFn(pin,p.
 
 /* ==== ПРИНУДИТЕЛЬНОЕ ОБНОВЛЕНИЕ ==== */
 async function forceUpdate(){
- toast('[>] ТЯНУ СВЕЖИЙ КОД…');
+ toast('Загружаю свежую версию…','net');
  try{
   const regs=await navigator.serviceWorker.getRegistrations();
   await Promise.all(regs.map(r=>r.unregister()));
@@ -153,13 +153,13 @@ function pinGate(p,done){
  const getFail=()=>{try{return JSON.parse(localStorage.getItem(FK))||{n:0,until:0}}catch(e){return{n:0,until:0}}};
  const go=async()=>{
   const f=getFail(), wait=f.until-Date.now();
-  if(wait>0){toast('[!] СЛИШКОМ МНОГО ПОПЫТОК: ЖДИ '+Math.ceil(wait/1000)+' С');b.querySelector('#gate-pin').value='';return;}
+  if(wait>0){toast('Слишком много попыток','err',{sub:'Подожди '+Math.ceil(wait/1000)+' сек'});b.querySelector('#gate-pin').value='';return;}
   const ok=await pinVerify(b.querySelector('#gate-pin').value.trim(),p);
   if(ok){try{localStorage.removeItem(FK);}catch(e){} sessionStorage.setItem('ironlog_unlocked_'+p.id,'1');b.remove();done();}
   else{
    const n=f.n+1, until=n>=5?Date.now()+Math.min(30*(n-4),600)*1000:0;
    try{localStorage.setItem(FK,JSON.stringify({n:n,until:until}));}catch(e){}
-   toast('[!] НЕВЕРНЫЙ PIN');const el=b.querySelector('#gate-pin');el.value='';el.classList.add('shake');setTimeout(()=>el.classList.remove('shake'),350);
+   toast('Неверный PIN','err');const el=b.querySelector('#gate-pin');el.value='';el.classList.add('shake');setTimeout(()=>el.classList.remove('shake'),350);
   }
  };
  b.querySelector('#gate-go').onclick=go;
@@ -184,15 +184,15 @@ function pinSetup(){
   <div class="mact" style="justify-content:center;margin-top:16px"><button class="ghost" id="ps-cancel">Отмена</button><button id="ps-go">Сохранить</button></div>`);
  b.querySelector('#ps-cancel').onclick=()=>b.remove();
  b.querySelector('#ps-go').onclick=async()=>{
-  if(ME.pinHash){const ok=await pinVerify(b.querySelector('#ps-cur').value.trim(),ME);if(!ok){toast('[!] НЕВЕРНЫЙ ТЕКУЩИЙ PIN');return;}}
+  if(ME.pinHash){const ok=await pinVerify(b.querySelector('#ps-cur').value.trim(),ME);if(!ok){toast('Текущий PIN неверный','err');return;}}
   const n1=b.querySelector('#ps-new').value.trim(),n2=b.querySelector('#ps-new2').value.trim();
-  if(!/^\d{4}$/.test(n1)){toast('[!] PIN: РОВНО 4 ЦИФРЫ');return;}
-  if(n1!==n2){toast('[!] PIN НЕ СОВПАДАЕТ');return;}
+  if(!/^\d{4}$/.test(n1)){toast('PIN — ровно 4 цифры','err');return;}
+  if(n1!==n2){toast('PIN не совпадает','err');return;}
   const p=personaById(ME.id);
   ME.pinSalt=randSalt();ME.pinHash=await pinHashFn(n1,ME.pinSalt);
   if(p){p.pinHash=ME.pinHash;p.pinSalt=ME.pinSalt;savePersonas();}
   sessionStorage.setItem('ironlog_unlocked_'+ME.id,'1');
-  b.remove();renderProfile();toast('[OK] PIN УСТАНОВЛЕН');
+  b.remove();renderProfile();toast('PIN установлен','ok');
  };
 }
 function pinRemove(){
@@ -203,10 +203,10 @@ function pinRemove(){
  b.querySelector('#pr-cancel').onclick=()=>b.remove();
  b.querySelector('#pr-go').onclick=async()=>{
   const ok=await pinVerify(b.querySelector('#pr-cur').value.trim(),ME);
-  if(!ok){toast('[!] НЕВЕРНЫЙ PIN');return;}
+  if(!ok){toast('Неверный PIN','err');return;}
   const p=personaById(ME.id);ME.pinHash=null;ME.pinSalt=null;
   if(p){p.pinHash=null;p.pinSalt=null;savePersonas();}
-  b.remove();renderProfile();toast('[OK] PIN СНЯТ');
+  b.remove();renderProfile();toast('PIN снят','ok');
  };
 }
 
@@ -259,13 +259,13 @@ function load(){
  }catch(e){
   /* журнал не читается: сохраняем сырую копию, чтобы следующая запись её не затёрла */
   try{localStorage.setItem(KEYC+'_corrupt_'+Date.now(),raw);}catch(e2){}
-  setTimeout(function(){toast('[!] ЖУРНАЛ ПОВРЕЖДЁН: копия сохранена, начат новый');},500);
+  setTimeout(function(){toast('Журнал был повреждён','err',{sub:'Копия сохранена, начат новый журнал'});},500);
  }
  return {sessions:[],measures:[],reminder:null};
 }
 function saveS(){
  try{ fixData(); localStorage.setItem(KEYC, JSON.stringify(S)); return true; }
- catch(e){ toast('[!] НЕ ХВАТАЕТ МЕСТА: сделай «Экспорт JSON» и удали старые записи'); return false; }
+ catch(e){ toast('Не хватает места на телефоне','err',{sub:'Сделай «Экспорт JSON» и удали старые записи'}); return false; }
 }
 function loadGH(){try{return JSON.parse(localStorage.getItem(GHKC))||{}}catch(e){return{}}}
 /* вибрация: импульсы короче ~20 мс на многих Android не ощущаются, поэтому минимум 20 мс; отключается в профиле */
@@ -281,7 +281,6 @@ function cycleHapticLevel(){
  try{localStorage.setItem('ironlog_haptic_lvl',String((hapticLevel()+1)%HAPTIC_LV.length));}catch(e){}
  renderProfile();
  haptic(40); /* сразу чувствуется новая сила */
- toast('[OK] СИЛА ВИБРАЦИИ: '+HAPTIC_LV[hapticLevel()].n.toUpperCase());
 }
 /* звук таймера отдыха (сигнал в конце паузы): можно выключить */
 function soundOn(){try{return localStorage.getItem('ironlog_restsound')!=='0'}catch(e){return true}}
@@ -291,7 +290,6 @@ function toggleSound(){
  renderProfile();
  if(on&&typeof restHush==='function')restHush();
  if(!on&&typeof restBeep==='function')restBeep(true); /* при включении - сразу слышно, как звучит */
- toast('[OK] ЗВУК ОТДЫХА: '+(on?'ВЫКЛЮЧЕН':'ВКЛЮЧЕН'));
 }
 /* лёгкий отклик при переключении вкладок, дней и кнопках главной (повторное нажатие на уже активную - без отклика) */
 document.addEventListener('click',function(e){
@@ -304,15 +302,14 @@ function toggleHaptic(){
  try{localStorage.setItem('ironlog_haptic',on?'0':'1');}catch(e){}
  renderProfile();
  if(!on)haptic(40);
- toast('[OK] ВИБРАЦИЯ: '+(on?'ВЫКЛЮЧЕНА':'ВКЛЮЧЕНА'));
 }
 /* проверка вибрации с понятным объяснением, если не сработало */
 function hapticTest(){
- if(!navigator.vibrate){toast('[!] БРАУЗЕР НЕ УМЕЕТ ВИБРИРОВАТЬ (на iPhone вибрации в браузере нет)');return;}
- if(!hapticOn()){toast('[!] ВИБРАЦИЯ ВЫКЛЮЧЕНА В ПРИЛОЖЕНИИ: ВКЛЮЧИ ЕЁ ВЫШЕ');return;}
+ if(!navigator.vibrate){toast('Браузер не умеет вибрировать','err',{sub:'На iPhone вибрации в браузере нет'});return;}
+ if(!hapticOn()){toast('Вибрация выключена','err',{sub:'Включи её строкой выше'});return;}
  let ok=false;
  try{ok=navigator.vibrate([80,60,80]);}catch(e){}
- toast(ok?'[OK] ДОЛЖНО ЗАВИБРИРОВАТЬ. Если нет: настройки телефона → вибрация и отклик, режим «Не беспокоить»':'[!] БРАУЗЕР ОТКЛОНИЛ ВИБРАЦИЮ');
+ ok?toast('Телефон должен завибрировать','info',{sub:'Если нет, проверь вибрацию и «Не беспокоить» в настройках телефона'}):toast('Браузер отклонил вибрацию','err');
 }
 /* версия берётся из кеша service worker (ironlog-vNN), поэтому всегда показывает реально активную */
 function showVersion(){
@@ -323,7 +320,72 @@ function showVersion(){
   el.textContent='версия: '+(v?'v'+v:'—');
  }).catch(function(){});
 }
-function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2400)}
+/* ==== СООБЩЕНИЯ ====
+   toast(текст, вид, {sub, undo}): ok — готово, pr — рекорд, err — ошибка, undo — удаление с «Вернуть», net — сеть и облако, info — остальное.
+   Ошибку и «Вернуть» фоновые сообщения не вытесняют: ждут очереди. */
+const T_ICO={
+ ok:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+ pr:'<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 5H4.5v1.5A3.5 3.5 0 0 0 8 10M16 5h3.500v1.5A3.5 3.5 0 0 1 16 10M12 13v4M8.500 20h7M12 17v3"/>',
+ err:'<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500v5.500M12 16.200v.1"/>',
+ undo:'<path d="M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7"/>',
+ net:'<path d="M7 18.500a4.200 4.200 0 0 1-.4-8.400A5.500 5.500 0 0 1 17 9.500a4.500 4.500 0 0 1 .3 9z"/>',
+ info:'<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.500M12 7.700v.1"/>'};
+let tNow=null, tT=0, tQ=[];
+function toastMs(m,k,o){
+ if(k==='err')return 8000;
+ if(k==='undo')return 6000;
+ return Math.max(k==='pr'?5000:3000,Math.min(6000,1500+(m+(o.sub||'')).length*55));
+}
+function toast(m,k,o){
+ k=k||'info';o=o||{};
+ /* «Вернуть» уступает только ошибке и новому удалению; ошибка — ещё и удачному действию (её исправили) */
+ const wait=tNow&&((tNow.k==='undo'&&k!=='err'&&k!=='undo')||(tNow.k==='err'&&(k==='info'||k==='net')));
+ if(wait){tQ=tQ.filter(x=>x[0]!==m).slice(-2);tQ.push([m,k,o]);return;}
+ toastShow(m,k,o);
+}
+function toastShow(m,k,o){
+ clearTimeout(tT);
+ const t=document.getElementById('toast');
+ t.className='t-'+k;t.setAttribute('role',k==='err'?'alert':'status');t.setAttribute('aria-live',k==='err'?'assertive':'polite');
+ t.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+T_ICO[k]+'</svg><div class="t-x"><span></span></div>';
+ const x=t.querySelector('.t-x');x.firstChild.textContent=m;
+ if(o.sub){const s=document.createElement('small');s.textContent=o.sub;x.appendChild(s);}
+ if(o.undo||k==='err'){
+  const b=document.createElement('button');b.type='button';
+  if(o.undo){b.className='t-act';b.textContent='Вернуть';b.onclick=()=>{toastHide();o.undo();};}
+  else{b.className='t-close';b.textContent='✕';b.setAttribute('aria-label','закрыть сообщение');b.onclick=toastHide;}
+  t.appendChild(b);
+ }
+ const me=tNow={k,ms:toastMs(m,k,o)};
+ /* пока на кнопке фокус с клавиатуры, сообщение не исчезает */
+ const arm=()=>{clearTimeout(tT);tT=setTimeout(()=>{if(tNow!==me)return;if(t.contains(document.activeElement)&&t.querySelector(':focus-visible'))arm();else toastHide();},me.ms);};
+ void t.offsetWidth;t.classList.add('show');arm();
+}
+function toastHide(){
+ clearTimeout(tT);tNow=null;document.getElementById('toast').classList.remove('show');
+ if(tQ.length)tT=setTimeout(()=>{const n=tQ.shift();if(n&&!tNow)toastShow(n[0],n[1],n[2]);},250);
+}
+function toastReset(){tQ=[];toastHide();}
+
+/* ==== ВОПРОС В ОКНЕ ПРИЛОЖЕНИЯ ==== ask({t,m,ok,no,danger}).then(да/нет) */
+let askNow=null;
+function ask(o){
+ if(askNow)askDone(false);
+ return new Promise(done=>{
+  const b=document.getElementById('ask');
+  document.getElementById('ask-t').textContent=o.t;document.getElementById('ask-m').textContent=o.m||'';
+  const y=document.getElementById('ask-ok');y.textContent=o.ok||'Да';y.classList.toggle('danger',!!o.danger);
+  document.getElementById('ask-no').textContent=o.no||'Отмена';
+  askNow={done,from:document.activeElement,st:history.state,url:location.href};
+  b.classList.add('on');askNow.trap=trapFocus(b,()=>askDone(false));
+ });
+}
+function askDone(v){
+ const a=askNow;if(!a)return;askNow=null;
+ document.getElementById('ask').classList.remove('on');a.trap();
+ if(a.from&&a.from.isConnected&&a.from.focus)a.from.focus({preventScroll:true});
+ a.done(v);
+}
 function curPack(){return (ME&&ME.pack)||'default'}
 function inPack(s){return (s.packId||'default')===curPack()}
 function lastOf(day){return [...S.sessions].reverse().find(s=>s.dayId===day&&inPack(s))}
@@ -464,7 +526,6 @@ function toggleFx(){
  }
  if(wasOff)kick();
  renderProfile();
- toast('[OK] ЭФФЕКТЫ: '+(wasOff?'ВКЛЮЧЕНЫ':'ВЫКЛЮЧЕНЫ'));
 }
 
 /* ==== СЕРИЯ (streak) ==== */
@@ -599,7 +660,7 @@ function onboardCreate(adopt){
   });
   b.querySelector('#ob-manual-go').onclick=()=>{
    const nm=(b.querySelector('#ob-name').value||'').trim().toUpperCase();
-   if(!nm){toast('[!] ВВЕДИ ИМЯ');return;}
+   if(!nm){toast('Введи имя','err');return;}
    params={name:nm,pack:mPack,theme:mTheme,stats:''}; stage2();
   };
   if(onboardTrapCleanup){try{onboardTrapCleanup();}catch(e){}}
@@ -627,8 +688,8 @@ function onboardCreate(adopt){
  async function finishCreate(pin,pin2){
   if(pin===undefined)pin='';
   if(pin!==''){
-   if(!/^\d{4}$/.test(pin)){toast('[!] PIN: РОВНО 4 ЦИФРЫ');return;}
-   if(pin!==(pin2||'')){toast('[!] PIN НЕ СОВПАДАЕТ');const el=b.querySelector('#pin2');if(el){el.classList.add('shake');setTimeout(()=>el.classList.remove('shake'),350);}return;}
+   if(!/^\d{4}$/.test(pin)){toast('PIN — ровно 4 цифры','err');return;}
+   if(pin!==(pin2||'')){toast('PIN не совпадает','err');const el=b.querySelector('#pin2');if(el){el.classList.add('shake');setTimeout(()=>el.classList.remove('shake'),350);}return;}
   }
   let pinHash=null,pinSalt=null;
   if(pin){pinSalt=randSalt();pinHash=await pinHashFn(pin,pinSalt);}
@@ -665,6 +726,7 @@ function pickDay(){
  try{const di=draftInfo();if(di&&di.day&&DAYS.some(d=>d.id===+di.day))cur=+di.day;}catch(e){}
 }
 function startApp(pid){
+ toastReset();
  ME=personaById(pid);
  localStorage.setItem(P_CUR,pid);
  KEYC='ironlog_d_'+pid; GHKC='ironlog_gh_'+pid; VKEYC='ironlog_v_'+pid; PKEYC='ironlog_p_'+pid;
@@ -744,7 +806,7 @@ function setPack(k){
  applyPack(PACKS[k]);
  pickDay();
  renderProfile();
- toast('[OK] ПАКЕТ: '+(PACKS[k].label||k).toUpperCase());
+ toast('Программа изменена','ok',{sub:PACKS[k].label||k});
 }
 
 /* ==== FX ==== */
@@ -876,6 +938,8 @@ function showView(v, ev, opts){
  fxTarget(x,y, apply);
 }
 addEventListener('popstate', e=>{
+ /* «назад» при открытом вопросе — ответ «нет», экран остаётся */
+ if(askNow){const a=askNow;try{history.pushState(a.st,'',a.url);}catch(x){}askDone(false);return;}
  if(typeof edOnPop==='function'&&edOnPop())return;
  /* нет состояния (переход по #ссылке, например из уведомления) - берём экран из адреса */
  const hv = (location.hash||'').replace('#','');
@@ -937,7 +1001,7 @@ function toggleQW(){
 }
 function saveQW(){
  const el=document.getElementById('qw-in'),v=Math.round(parseFloat(String(el.value).replace(',','.'))*10)/10;
- if(!(v>=30&&v<=300)){toast('[!] ВЕС ТЕЛА: ОТ 30 ДО 300 КГ');el.focus();return false;}
+ if(!(v>=30&&v<=300)){toast('Вес тела — от 30 до 300 кг','err');el.focus();return false;}
  const day=todayISO(),was=JSON.stringify(S.measures);
  const m=S.measures.filter(x=>x.date===day).sort((a,b)=>b.ts-a.ts)[0];
  /* вес — во все записи этого дня не дублируем: он один, в последней */
@@ -945,7 +1009,7 @@ function saveQW(){
  if(m)m.v.w=v;else S.measures.push({ts:Date.now(),date:day,v:{w:v}});
  S.measures.sort(byMeas);
  if(!saveS()){S.measures=JSON.parse(was);return false;}
- renderHome();haptic(25);toast('[OK] ВЕС СОХРАНЁН: '+fmtNum(v)+' КГ');scheduleSync();
+ renderHome();haptic(25);toast('Вес сохранён: '+fmtNum(v)+' кг','ok');scheduleSync();
  return false;
 }
 
@@ -1074,6 +1138,11 @@ function buildMeasCSV(){
 }
 let syncT=null;
 function forceKey(){return 'ironlog_f_'+(ME?ME.id:'x')}
+/* для «Вернуть»: тот же профиль и прежняя защита облака от уменьшения */
+function undoFlag(){
+ const id=ME.id;let was=null;try{was=localStorage.getItem(forceKey());}catch(e){}
+ return {ok:()=>!!ME&&ME.id===id,restore:()=>{if(was!=='1')try{localStorage.removeItem(forceKey());}catch(e){}}};
+}
 /* осознанное удаление данных: следующая синхронизация вправе уменьшить облако */
 function allowOverwrite(){try{localStorage.setItem(forceKey(),'1');}catch(e){}}
 function csvRows(t){return t?Math.max(0,String(t).split(/\r?\n/).filter(function(l){return l.trim()!=='';}).length-1):0}
@@ -1083,8 +1152,8 @@ function scheduleSync(){
  clearTimeout(syncT); syncT=setTimeout(()=>doSync(false),1500); ghStatus();
 }
 async function doSync(manual){
- if(!GH.token){if(manual)toast('[!] СНАЧАЛА ПОДКЛЮЧИ ТОКЕН');return;}
- if(!navigator.onLine){if(manual)toast('[!] НЕТ СЕТИ — СИНК ПОЗЖЕ');return;}
+ if(!GH.token){if(manual)toast('Сначала подключи токен GitHub','err');return;}
+ if(!navigator.onLine){if(manual)toast('Нет сети','net',{sub:'Облако обновится позже'});return;}
  const sl=slugName(ME?ME.name:'persona');
  if(!S.sessions.length&&!S.measures.length){
   let cloudHas=false;
@@ -1093,7 +1162,7 @@ async function doSync(manual){
    if(t&&t.split(/\r?\n/).filter(function(l){return l.trim()!=='';}).length>1)cloudHas=true;
   }catch(e){}
   if(cloudHas){
-   if(manual)toast('[!] ЛОКАЛЬНО ПУСТО — НАЖМИ «ВОССТАНОВИТЬ ИЗ ОБЛАКА»');
+   if(manual)toast('На телефоне нет записей','err',{sub:'Нажми «Восстановить из облака»'});
    return;
   }
  }
@@ -1107,37 +1176,44 @@ async function doSync(manual){
     const msg='В облаке больше записей (трен. '+nt+', зам. '+nm+'), чем локально ('+lt+' / '+lm+').';
     if(!manual){
      try{localStorage.removeItem(PKEYC);}catch(e){}
-     toast('[CLOUD] СИНК ОСТАНОВЛЕН: В ОБЛАКЕ БОЛЬШЕ ДАННЫХ — «ВОССТАНОВИТЬ ИЗ ОБЛАКА»');
+     toast('Облако не обновлено: там больше записей','err',{sub:'«Профиль» → «Восстановить из облака»'});
      ghStatus();return;
     }
-    if(!confirm(msg+'\nПерезаписать облако локальными данными? (прежняя версия останется в истории коммитов GitHub)'))return;
+    if(!await ask({t:'Перезаписать облако?',m:msg+' Прежняя версия останется в истории GitHub.',ok:'Перезаписать',danger:true}))return;
    }
   }
   await ghPut('trainings-'+sl+'.csv',tCSV);
   await ghPut('measures-'+sl+'.csv',mCSV);
   try{localStorage.removeItem(forceKey());localStorage.removeItem(PKEYC);}catch(e){}
-  toast('[CLOUD] GITHUB: ТАБЛИЦЫ ОБНОВЛЕНЫ');
+  if(manual)toast('Облако обновлено','ok');
  }catch(e){
   try{localStorage.setItem(PKEYC,'1');}catch(e){}
-  toast(manual?'[CLOUD] ОШИБКА: '+e:'[CLOUD] НЕ СИНК — ПОВТОРЮ ПОЗЖЕ');
+  manual?toast('Облако не обновилось','err',{sub:cloudErr(e)}):toast('Облако пока не обновилось','net',{sub:'Повторю позже'});
  }
  ghStatus();
 }
+function cloudErr(e){
+ const s=String((e&&e.message)||e);
+ if(/401/.test(s))return 'Токен GitHub не подошёл или истёк';
+ if(/403|404/.test(s))return 'У токена нет доступа к хранилищу';
+ if(/fetch|network|load failed/i.test(s))return 'Нет связи с GitHub, попробуй позже';
+ return s.slice(0,120);
+}
 async function purgePublic(){
- if(!GH.token){toast('[!] СНАЧАЛА ПОДКЛЮЧИ ТОКЕН');return;}
- if(!confirm('Удалить дубликаты без приставки из '+GH.repo+' и старые публичные CSV из '+OLD_REPO+'?'))return;
+ if(!GH.token){toast('Сначала подключи токен GitHub','err');return;}
+ if(!await ask({t:'Удалить старые файлы?',m:'Дубликаты без приставки из '+GH.repo+' и публичные CSV из '+OLD_REPO+'.',ok:'Удалить',danger:true}))return;
  const o=GH.owner||'asborozdin-a11y';
  const targets=[[o,GH.repo||'iron-data','trainings.csv'],[o,GH.repo||'iron-data','measures.csv'],[o,OLD_REPO,'trainings.csv'],[o,OLD_REPO,'measures.csv']];
  let ok=0,fail=0;
  for(const [ow,rp,p] of targets){try{if(await ghDelete(ow,rp,p))ok++;else fail++;}catch(e){fail++;}}
- toast(fail?`[CLOUD] УДАЛЕНО ${ok}, ОШИБОК ${fail}`:`[CLOUD] ЧИСТО: УДАЛЕНО ${ok}`);
+ fail?toast('Удалено не всё','err',{sub:`Файлов удалено: ${ok}, с ошибкой: ${fail}`}):toast('Старые файлы удалены','ok',{sub:'Файлов: '+ok});
 }
 function ghSave(){
  GH={token:document.getElementById('gh-token').value.trim(),
      owner:document.getElementById('gh-owner').value.trim()||'asborozdin-a11y',
      repo:document.getElementById('gh-repo').value.trim()||'iron-data'};
- try{localStorage.setItem(GHKC,JSON.stringify(GH));}catch(e){toast('[!] ОШИБКА СОХРАНЕНИЯ');return;}
- toast('[OK] НАСТРОЙКИ СОХРАНЕНЫ'); ghStatus();
+ try{localStorage.setItem(GHKC,JSON.stringify(GH));}catch(e){toast('Не удалось сохранить','err');return;}
+ toast('Настройки сохранены','ok'); ghStatus();
  if(GH.token)doSync(true);
 }
 function ghStatus(){
@@ -1251,8 +1327,8 @@ function remTest(){
   const chimed=playChime();
   showMeasureNotification(true,chimed).then(function(shown){
    remStatus();
-   const why=st==='denied'?'УВЕДОМЛЕНИЯ ЗАПРЕЩЕНЫ В НАСТРОЙКАХ':st==='unsupported'?'УВЕДОМЛЕНИЯ НЕДОСТУПНЫ В ЭТОМ БРАУЗЕРЕ':'РАЗРЕШЕНИЕ НЕ ВЫДАНО';
-   toast(shown?'[OK] УВЕДОМЛЕНИЕ ОТПРАВЛЕНО'+(chimed?' · ЗВУК':''):'[!] '+why+(chimed?' · ЗВУК ПРОВЕРЕН':''));
+   const why=st==='denied'?'Уведомления запрещены в настройках телефона или браузера.':st==='unsupported'?'Этот браузер не поддерживает уведомления.':'Нет разрешения на уведомления.';
+   shown?toast('Уведомление отправлено','ok',{sub:chimed?'Звук сыграл':''}):toast('Уведомление не показано','err',{sub:why+(chimed?' Звук сыграл.':'')});
   });
  });
 }
@@ -1306,7 +1382,7 @@ function remICS(){
  a.href=URL.createObjectURL(blob);a.download='iron-log-zamer.ics';
  document.body.appendChild(a);a.click();a.remove();
  setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
- toast('[>>] ФАЙЛ КАЛЕНДАРЯ: ОТКРОЙ ЕГО, ЧТОБЫ ДОБАВИТЬ СОБЫТИЕ');
+ toast('Файл календаря готов','ok',{sub:'Открой его, чтобы добавить событие'});
 }
 
 function remStatus(){
@@ -1353,10 +1429,10 @@ function saveRem(){
   lastFire:0,snooze:0};
  saveS();closeRem();remStatus();
  unlockAudio();askNotif().then(function(){remStatus();});
- toast('[OK] НАПОМИНАНИЕ ВКЛЮЧЕНО');
+ toast('Напоминание включено','ok');
  checkReminder();armReminderTimer();
 }
-function remOff(){if(S.reminder){S.reminder.enabled=false;saveS();remStatus();armReminderTimer();toast('НАПОМИНАНИЕ ВЫКЛЮЧЕНО')}}
+function remOff(){if(S.reminder){S.reminder.enabled=false;saveS();remStatus();armReminderTimer();toast('Напоминание выключено','ok')}}
 let remAlertTrap=null;
 function checkReminder(){
  const r=S.reminder; if(!r||!r.enabled)return;
@@ -1378,7 +1454,7 @@ function snoozeRem(){
  document.getElementById('remAlert').classList.remove('on');
  if(remAlertTrap){try{remAlertTrap();}catch(e){} remAlertTrap=null;}
  if(S.reminder){S.reminder.snooze=Date.now()+3600*1000;S.reminder.lastFire=0;saveS()}
- toast('[Z] ОТЛОЖЕНО НА 1 ЧАС');
+ toast('Напомню через час','ok');
 }
 function goMeasure(){
  document.getElementById('remAlert').classList.remove('on');
@@ -1398,7 +1474,6 @@ function toggleNag(){
  const on=nagOn();
  try{localStorage.setItem('ironlog_savenag',on?'0':'1');}catch(e){}
  armSaveNag();renderProfile();
- toast('[OK] НАПОМИНАНИЕ СОХРАНИТЬ ТРЕНИРОВКУ: '+(on?'ВЫКЛЮЧЕНО':'ВКЛЮЧЕНО'));
 }
 /* самый свежий несохранённый черновик текущего профиля со сводкой того, что в нём заполнено */
 function draftInfo(){
@@ -1484,7 +1559,7 @@ function saveNagLater(){
  const info=nagInfo||draftInfo();
  closeNag();
  if(info)markNag(info,{nagAt:Date.now(),nagPending:false});
- toast('[Z] НАПОМНЮ ЧЕРЕЗ 20 МИНУТ');
+ toast('Напомню через 20 минут','ok');
  armSaveNag();
 }
 /* «Сохранить»: открываем тот день, где лежит черновик, и записываем тренировку тем же кодом, что и кнопка внизу экрана */
