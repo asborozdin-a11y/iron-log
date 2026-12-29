@@ -56,7 +56,7 @@ function applyPack(pk){
  MACROS=pk.MACROS;
  FOOD=pk.FOOD;
 }
-function applyTheme(t){document.body.dataset.theme=t;FXC=(THEMES[t]||THEMES.terminator).fx;}
+function applyTheme(t){document.body.dataset.theme=t;if(typeof applyLook==='function')applyLook();FXC=(THEMES[t]||THEMES.terminator).fx;}
 function setTheme(t){
  if(!ME)return; ME.theme=t;
  const p=personaById(ME.id); if(p){p.theme=t;savePersonas();}
@@ -782,6 +782,7 @@ function renderProfile(){
      <select id="pf-pack" data-k="pack" onchange="setPack(this.value)">${Object.keys(PACKS).map(k=>`<option value="${k}"${ME.pack===k?' selected':''}>${esc(PACKS[k].label||k)}</option>`).join('')}</select>
      <span class="setf">Тема</span>
      <div class="setth">${TH_LIST.map(t=>`<button class="ob-th ${ME.theme===t?'on':''}" style="background:${TH_SW[t]}" title="${t}" aria-label="тема ${t}" aria-pressed="${ME.theme===t}" onclick="setTheme('${t}')"></button>`).join('')}</div>
+     ${setSw('look','Новый вид',lookNew(),'toggleLook()')}
      ${setSw('fx','Эффекты',localStorage.getItem('ironlog_fxoff')!=='1','toggleFx()')}
      ${setSw('hap','Вибрация',hapticOn(),'toggleHaptic()')}
      ${hapticOn()?setBt('hapl','Сила вибрации',HAPTIC_LV[hapticLevel()].n,'cycleHapticLevel()')+setBt('hapt','Проверить вибрацию','▸','hapticTest()'):''}
@@ -938,6 +939,8 @@ function showView(v, ev, opts){
  fxTarget(x,y, apply);
 }
 addEventListener('popstate', e=>{
+ /* «назад» при открытом итоге закрывает только его */
+ if(!askNow&&typeof sumOnPop==='function'&&sumOnPop())return;
  /* «назад» при открытом вопросе — ответ «нет», экран остаётся */
  if(askNow){const a=askNow;try{history.pushState(a.st,'',a.url);}catch(x){}askDone(false);return;}
  if(typeof edOnPop==='function'&&edOnPop())return;
@@ -948,6 +951,7 @@ addEventListener('popstate', e=>{
 });
 
 function renderHome(){
+ if(lookNew()){renderPoster();return;}
  const mine=S.sessions.filter(inPack);
  const last=mine.length?[...mine].sort((a,b)=>b.ts-a.ts)[0]:null;
  const lm=S.measures.length?[...S.measures].sort((a,b)=>byMeas(b,a))[0]:null;

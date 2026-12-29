@@ -47,3 +47,6 @@ python -m http.server 8765
 | `sw.js` | офлайн-кеш и уведомления |
 
 При изменении файлов из списка в `sw.js` поднимайте версию кеша `ironlog-vNN`, иначе у пользователей останется старая версия.
+
+## Шрифты и звук
+В папке `fonts` — Sofia Sans Extra Condensed и Manrope (лицензия SIL OFL, текст в `fonts/LICENSE.txt`). `gong.mp3` — «Boxing bell #1», BigSoundBank, CC0.

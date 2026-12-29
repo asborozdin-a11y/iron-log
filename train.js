@@ -905,11 +905,14 @@ function topSet(rec){
  }
  return top?{set:top,score:topScore}:null;
 }
-/* mode=null — обычное упражнение; иначе только записи в этом режиме */
-function exStats(key,mode){
+/* рекорд: больше вес (гравитрон — меньше помощь) или тот же вес на больше повторов */
+function beats(score,reps,b){return score>b.score||(score===b.score&&(+reps||0)>(+b.r||0));}
+/* mode=null — обычное упражнение; иначе только записи в этом режиме; before — только то, что было раньше этой даты */
+function exStats(key,mode,before){
  var best=null, series=[];
  for(var n=0;n<S.sessions.length;n++){
   var s=S.sessions[n];
+  if(before&&s.ts>=before)continue;
   var exs=s.ex||[];
   for(var i=0;i<exs.length;i++){
    var x=exs[i];
@@ -920,7 +923,7 @@ function exStats(key,mode){
    var L=effLoad(x,t.set);
    /* на графике — фактическая нагрузка: линия вверх = прогресс в любом режиме */
    series.push({t:s.ts,v:L!==null?L:+t.set[0]||0});
-   if(!best||t.score>best.score)best={score:t.score,w:t.set[0]===''?0:+t.set[0],r:t.set[1],ts:s.ts,L:L};
+   if(!best||beats(t.score,t.set[1],best)||(t.score===best.score&&(+t.set[1]||0)===(+best.r||0)&&s.ts<best.ts))best={score:t.score,w:t.set[0]===''?0:+t.set[0],r:t.set[1],ts:s.ts,L:L};
   }
  }
  series.sort(function(a,b){return a.t-b.t;});
@@ -1314,32 +1317,27 @@ function save(force){
  /* добавленное, но не выполненное упражнение в журнал не пишем */
  ex=ex.filter(function(x){return x.origin!=='extra'||x.sets.some(function(st){return setCounts(x,st);});});
  ex.forEach(function(x){delete x._i;delete x._kind;});
- /* рекорд — по тому же упражнению и в том же режиме, и только если история уже есть */
- var pr=false, prs=[];
- for(var c1=0;c1<ex.length;c1++){
-  var c=ex[c1], now=topSet(c);
-  if(!now)continue;
-  var old=exStats(c.key,c.mode||null).best;
-  if(old&&now.score>old.score&&(c.mode||now.score>0)){pr=true;prs.push(c.name+': '+(c.mode==='assist'?'помощь ':(c.mode==='bw'&&+now.set[0]>0?'+':''))+(c.mode==='bw'&&!+now.set[0]?'свой вес':fmtKg(+now.set[0]||0))+' × '+(now.set[1]||'–'));}
- }
  var mv=document.getElementById('ck-min').value;
  var cardio={done:document.getElementById('ck-done').checked, min:mv===''?'':+mv};
  var d=curDayDef();
- S.sessions.push({
+ var ses={
   ts:Date.now(), v:2,
   packId:(ME&&ME.pack)||'default',
   dayId:cur,
   dayTitle:(d?d.t:'День '+cur),
   ex:ex, cardio:cardio
- });
+ };
+ S.sessions.push(ses);
  if(!saveS()){S.sessions.pop();return;}
  dropDraft();
  renderTrain();
- if(prs.length)toast(prs.length>1?'Новые рекорды: '+prs.length:'Новый рекорд','pr',{sub:prs[0]+(prs.length>1?' и ещё '+(prs.length-1):'')});else toast('Тренировка записана','ok');
+ var prs=recordsOf(ses), pr=prs.length>0;
+ scheduleSync();
+ if(lookNew()){haptic(pr?[60,60,120]:40);openSum(ses.ts,true);return;}
+ if(pr)toast(prs.length>1?'Новые рекорды: '+prs.length:'Новый рекорд','pr',{sub:prs[0].x.name+': '+setBig(prs[0].x,prs[0].now.set).s+(prs.length>1?' и ещё '+(prs.length-1):'')});else toast('Тренировка записана','ok');
  var b=document.querySelector('#view-train .actions button');
  var r=b?b.getBoundingClientRect():null;
  fireReward(r?r.left+r.width/2:innerWidth/2, r?r.top+r.height/2:innerHeight/2, pr);
- scheduleSync();
 }
 function clearInputs(){
  document.querySelectorAll('#workout input').forEach(function(i){if(i.type==='checkbox')i.checked=false;else{i.value='';if(i.dataset)i.dataset.inherited='false';}});

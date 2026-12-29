@@ -12,16 +12,17 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="poster.css">
 </head>
 <body>
 <div class="eye-wrap" aria-hidden="true"><svg viewBox="0 0 80 80" class="eye-svg"><circle cx="40" cy="40" r="36" fill="none" stroke="var(--red)" stroke-width="3"/><circle cx="40" cy="40" r="25" fill="none" stroke="var(--red)" stroke-width="1" opacity=".4"/><circle cx="40" cy="40" r="13" fill="var(--red)"><animate attributeName="r" values="13;9;13" dur="3s" repeatCount="indefinite"/></circle></svg></div>
 
 <nav class="nav" id="nav">
- <button data-v="home" onclick="showView('home',event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/></svg></button>
- <button data-v="train" onclick="showView('train',event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.5 6.5l11 11M6.5 17.5l11-11M4 12h16"/></svg></button>
- <button data-v="measure" onclick="showView('measure',event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h4l3-9 6 18 3-9h4"/></svg></button>
- <button data-v="food" onclick="showView('food',event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 002-2V2M7 2v20M21 15V2a5 5 0 00-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></svg></button>
- <button data-v="profile" onclick="showView('profile',event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 7a4 4 0 100 8 4 4 0 000-8z"/></svg></button>
+ <button data-v="home" onclick="showView('home',event)"><svg class="i-o" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/></svg><svg class="i-n" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg></button>
+ <button data-v="train" onclick="showView('train',event)"><svg class="i-o" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.5 6.5l11 11M6.5 17.5l11-11M4 12h16"/></svg><svg class="i-n" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/></svg></button>
+ <button data-v="measure" onclick="showView('measure',event)"><svg class="i-o" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h4l3-9 6 18 3-9h4"/></svg><svg class="i-n" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h18v8H3zM7 8v3M11 8v4.500M15 8v3M19 8v3"/></svg></button>
+ <button data-v="food" onclick="showView('food',event)"><svg class="i-o" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 002-2V2M7 2v20M21 15V2a5 5 0 00-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></svg><svg class="i-n" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v5a3 3 0 0 0 6 0V3M9 3v18M18 21v-7M18 14c-2 0-3-2-3-5s1-6 3-6z"/></svg></button>
+ <button data-v="profile" onclick="showView('profile',event)"><svg class="i-o" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 7a4 4 0 100 8 4 4 0 000-8z"/></svg><svg class="i-n" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20a7 7 0 0 1 14 0"/></svg></button>
 </nav>
 
 <main id="main">
@@ -125,6 +126,7 @@
 <div id="ask" class="modal" role="alertdialog" aria-modal="true" aria-labelledby="ask-t" aria-describedby="ask-m">
  <div class="askbox"><h3 id="ask-t"></h3><p id="ask-m"></p><div class="askbtn"><button type="button" id="ask-no" onclick="askDone(false)">Отмена</button><button type="button" id="ask-ok" onclick="askDone(true)">Да</button></div></div>
 </div>
+<div id="sum" role="dialog" aria-modal="true"><div id="sum-scroll"><div id="sum-body"></div></div><div id="sum-bar"><button type="button" onclick="closeSum()">Готово</button></div></div>
 <div id="edbox" role="dialog" aria-modal="true" aria-labelledby="ed-title">
  <div class="edscroll"><h3 id="ed-title">Правка тренировки</h3><p id="ed-sub"></p><div id="ed-body"></div></div>
  <div class="edbar"><button type="button" class="ghost" onclick="edCancel()">Отмена</button><button type="button" onclick="edSave()">Сохранить правки</button></div>
@@ -156,6 +158,7 @@
 </div>
 
 <script src="data.js"></script>
+<script src="poster.js"></script>
 <script src="app.js"></script>
 <script src="train.js"></script>
 <script src="measure.js"></script>
