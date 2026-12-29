@@ -392,7 +392,7 @@ function lastOf(day){return [...S.sessions].reverse().find(s=>s.dayId===day&&inP
 /* порядок замеров — по дате замера, а не по моменту ввода (замер задним числом) */
 function measKey(m){const t=new Date(m.date+'T08:00').getTime();return isNaN(t)?m.ts:t}
 function byMeas(a,b){return measKey(a)-measKey(b)||a.ts-b.ts}
-function startDay(id){cur=id;showView('train');}
+function startDay(id){cur=id;if(lookNew()&&typeof pxStart==='function')pxStart();showView('train');}
 function nextDayId(){
  if(typeof DAYS==='undefined'||!DAYS||!DAYS.length)return 1;
  var ps=S.sessions.filter(inPack);

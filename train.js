@@ -535,6 +535,8 @@ function saveDraft(){
   var onScreen={};data.forEach(function(x){onScreen[x.key]=1;});
   var old=readDraft();
   if(old&&Array.isArray(old.ex))old.ex.filter(function(x){return x&&x.key&&!onScreen[x.key]&&Array.isArray(x.sets);}).slice(-20).forEach(function(x){data.push(x);});
+  /* и заметки к ним: иначе «заменить → вернуть» стирало заметку */
+  if(old&&old.cmts&&typeof old.cmts==='object')Object.keys(old.cmts).slice(-20).forEach(function(k){if(!onScreen[k]&&typeof old.cmts[k]==='string')cmts[k]=old.cmts[k];});
   /* ts - момент последней правки: от него считается напоминание «не забыли сохранить»;
      def - значение галочки кардио по умолчанию (подставлено из прошлой тренировки), чтобы отличать его от вашего нажатия */
   var payload={ex:data, swaps:swaps, extras:extras, addSets:addSets, cmts:cmts, day:cur, ts:Date.now(), cardio:{done:ckDone?ckDone.checked:false, min:ckMin?ckMin.value:'', def:ckDone?ckDone.dataset.def==='1':false}};
@@ -798,6 +800,7 @@ function startRest(sec,label){
  }catch(e){}
  restTimer.iv=setInterval(tickRest,250);
  tickRest();
+ if(typeof pxRest==='function')pxRest();
 }
 function tickRest(){
  if(!restTimer.iv)return;
@@ -809,6 +812,7 @@ function tickRest(){
  w.querySelector('#rt-time').textContent=mm+':'+ss;
  var p=restTimer.total?leftMs/1000/restTimer.total:0;
  w.querySelector('#rt-bar i').style.width=(Math.max(0,Math.min(1,p))*100)+'%';
+ if(typeof pxTick==='function')pxTick();
  if(left<=0)finishRest();
 }
 function addRest(sec){
@@ -825,9 +829,11 @@ function finishRest(){
  eyeFlare();
 }
 function stopRest(){
+ var was=!!restTimer.iv;
  if(restTimer.iv){clearInterval(restTimer.iv);restTimer.iv=null;}
  var w=document.getElementById('restwidget'); if(w)w.classList.remove('on');
  document.body.classList.remove('resting');
+ if(was&&typeof pxRest==='function')pxRest();
 }
 document.addEventListener('visibilitychange',function(){
  if(!document.hidden&&restTimer.iv)tickRest();
@@ -947,7 +953,7 @@ function rulesOpenFor(d){
  var k=(ME?ME.id:'x')+'_'+curPack()+'_'+d.id;
  if(rulesSt[k]===undefined){
   /* экран рисуется и заранее, пока открыта главная: показом это не считаем */
-  if(document.body.dataset.view!=='train')return localStorage.getItem('ironlog_rules_'+k)!=='1';
+  if(document.body.dataset.view!=='train'||(typeof pxOn==='function'&&pxOn()&&(pxGo==='ex'||(PX[pxKey()]&&PX[pxKey()].i>=0))))return localStorage.getItem('ironlog_rules_'+k)!=='1';
   try{rulesSt[k]=localStorage.getItem('ironlog_rules_'+k)!=='1';localStorage.setItem('ironlog_rules_'+k,'1');}catch(e){rulesSt[k]=true;}
  }
  return rulesSt[k];
@@ -999,6 +1005,7 @@ function renderTrain(opts){
  if(restored&&!opts.quiet){draftPlate();}
  else if(plate&&!restored){plate.remove();}
  journal();
+ if(typeof pxRender==='function')pxRender();
 }
 
 /* ==== ЦИКЛ (программы с CYCLE) И ПОДСКАЗКА ПРОГРЕССИИ (ВСЕ ПРОГРАММЫ) ====
@@ -1279,6 +1286,8 @@ function collect(){
  return out;
 }
 function openSetBox(i,k){
+ /* новый вид: подход открывается крупно, а не в строке карточки */
+ if(typeof pxOn==='function'&&pxOn()){pxTo(i,k,'px-w');return null;}
  var box=document.querySelector('.srow.expanded[data-e="'+i+'"][data-s="'+k+'"]');
  if(box&&!box.classList.contains('open')){document.querySelectorAll('.srow.expanded.open').forEach(function(b){setSetOpen(b,false);});setSetOpen(box,true);}
  return box;
@@ -1288,13 +1297,16 @@ function save(force){
  var ex=collect();
  var inputs=[].slice.call(document.querySelectorAll('#workout input[data-f]'));
  var anyVal=inputs.some(function(i){return i.value!=='';});
- var touched=inputs.some(function(i){return i.value!==''&&i.dataset.inherited!=='true';});
+ var touched=inputs.some(function(i){return i.value!==''&&i.dataset.inherited!=='true';})
+  /* отметки «Готово» — уже подтверждение: вопрос «записать как в прошлый раз» не нужен */
+  ||!!document.querySelector('#workout .set-ok.on');
  if(!anyVal){toast('Заполни хотя бы один подход','err');return}
  for(var b1=0;b1<ex.length;b1++){
   var bx=ex[b1];
   /* без веса тела нагрузку в «своём весе» и на гравитроне не посчитать — неполные данные не пишем */
   if(needsBW(bx.mode)&&!bx.bw&&bx.sets.some(function(st){return setCounts(bx,st);})){
    toast('Введи вес тела','err',{sub:bx.name});
+   if(typeof pxOn==='function'&&pxOn())pxTo(bx._i);
    var bin=document.querySelector('#workout .ex[data-e="'+bx._i+'"] .bw-in');
    if(bin){bin.scrollIntoView({block:'center'});bin.focus({preventScroll:true});}
    return;
@@ -1329,7 +1341,8 @@ function save(force){
  };
  S.sessions.push(ses);
  if(!saveS()){S.sessions.pop();return;}
- dropDraft();
+ dropDraft();stopRest();
+ if(typeof PX!=='undefined')delete PX[pxKey()];
  renderTrain();
  var prs=recordsOf(ses), pr=prs.length>0;
  scheduleSync();
@@ -1345,6 +1358,7 @@ function clearInputs(){
  dropDraft();
  var plate=document.getElementById('draftplate');if(plate)plate.remove();
  refreshAllCompacts();
+ if(typeof pxRender==='function')pxRender();
  toast('Поля очищены','ok');
 }
 
