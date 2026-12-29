@@ -29,7 +29,8 @@ function fitAll(){
  fitText(document.getElementById('sum-big'),150,56,1);
 }
 addEventListener('resize',fitAll);
-if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitAll);
+/* шрифт приходит после первой отрисовки: подгоняем размер ещё раз */
+if(document.fonts&&document.fonts.load)Promise.all([document.fonts.load("900 40px 'Sofia XC'",'Тяги'),document.fonts.load("900 40px 'Sofia XC'",'34')]).then(fitAll,()=>{});
 
 /* тренировки той же программы и того же дня, по порядку */
 function sameDay(packId,dayId){
@@ -58,7 +59,7 @@ function renderPoster(){
   const a=list.slice(-8), v=a.map(vol), mx=Math.max(...v,1), n=v.length, q=dayParts(show.t), dl=n>1?v[n-1]-v[n-2]:null;
   ton='<div class="p-t"><div class="p-f"><div><div class="p-m">Тоннаж, '+esc(q.l?'тренировка '+q.l:q.n.toLowerCase())+'</div><div class="p-h p-n">'+kg(v[n-1])+' <small>кг</small></div></div>'
    +(dl===null?'':'<b class="p-d'+(dl<0?' dn':'')+'">'+(dl?dKg(dl):'столько же')+'</b>')+'</div>'
-   +'<div class="p-bars" style="--n:'+Math.max(n,3)+'">'+a.map((s,i)=>'<button type="button" onclick="openSum('+s.ts+')" aria-label="итог '+shortDate(new Date(s.ts))+': '+kg(v[i])+' кг"><i class="'+(i===n-1?'on':'')+'" style="height:'+Math.max(4,v[i]/mx*100)+'%"></i><span>'+(n<=5||i===0||i===n-1?shortDate(new Date(s.ts)):'')+'</span></button>').join('')+'</div></div>';
+   +'<div class="p-bars" style="--n:'+Math.max(n,3)+'">'+a.map((s,i)=>'<button type="button" onclick="openSum('+s.ts+')" aria-label="итог '+shortDate(new Date(s.ts))+': '+kg(v[i])+' кг"><i class="'+(i===n-1?'on':'')+'" style="height:'+Math.max(4,Math.round(v[i]/mx*88))+'px"></i><span>'+(n<=5||i===0||i===n-1?shortDate(new Date(s.ts)):'')+'</span></button>').join('')+'</div></div>';
  }
  const dots=Array.from({length:goal},(_,i)=>'<i class="'+(i<wkDone?'on':'')+'"></i>').join('');
  const cloudWarn=(GH.token&&localStorage.getItem(PKEYC))?'<div class="hs-warn">облако: есть несинхронизированные данные</div>':'';
