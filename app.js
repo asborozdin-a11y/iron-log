@@ -289,6 +289,7 @@ function toggleSound(){
  const on=soundOn();
  try{localStorage.setItem('ironlog_restsound',on?'0':'1');}catch(e){}
  renderProfile();
+ if(on&&typeof restHush==='function')restHush();
  if(!on&&typeof restBeep==='function')restBeep(true); /* при включении - сразу слышно, как звучит */
  toast('[OK] ЗВУК ОТДЫХА: '+(on?'ВЫКЛЮЧЕН':'ВКЛЮЧЕН'));
 }

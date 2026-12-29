@@ -719,12 +719,34 @@ function restWidget(){
  }
  return w;
 }
+/* сигнал конца отдыха — боксёрский гонг, три удара (gong.mp3, запись «Boxing bell #1», BigSoundBank, CC0).
+   Файл в кэше приложения; не загрузился — короткий тон, чтобы сигнал не пропал */
+var gongBuf=null, gongLoad=null, gongSrc=null;
+function loadGong(){
+ if(gongBuf||gongLoad||!restAC)return gongLoad||Promise.resolve();
+ gongLoad=fetch('gong.mp3').then(function(r){if(!r.ok)throw 0;return r.arrayBuffer();})
+  .then(function(b){return new Promise(function(ok,no){restAC.decodeAudioData(b,ok,no);});})
+  .then(function(b){gongBuf=b;gongLoad=null;},function(){gongLoad=null;});
+ return gongLoad;
+}
+function restHush(){if(gongSrc){try{gongSrc.stop();}catch(e){}gongSrc=null;}}
 function restBeep(test){
  try{
   if(!test&&!soundOn())return;
   /* test=true вызывается из нажатия кнопки: звуковой контекст можно создать */
   if(!restAC){if(!test)return;restAC=new (window.AudioContext||window.webkitAudioContext)();}
   if(restAC.state==='suspended')restAC.resume();
+  if(!gongBuf&&test){loadGong().then(function(){if(soundOn())restRing();});return;}
+  restRing();
+ }catch(e){}
+}
+function restRing(){
+ try{
+  restHush();
+  if(gongBuf){
+   var s=restAC.createBufferSource();s.buffer=gongBuf;s.connect(restAC.destination);
+   s.onended=function(){if(gongSrc===s)gongSrc=null;};s.start();gongSrc=s;return;
+  }
   var o=restAC.createOscillator(),g=restAC.createGain();
   o.connect(g);g.connect(restAC.destination);
   o.frequency.value=880;g.gain.value=0.15;
@@ -748,6 +770,7 @@ function startRest(sec,label){
  try{
   if(!restAC)restAC=new (window.AudioContext||window.webkitAudioContext)();
   if(restAC.state==='suspended')restAC.resume();
+  restHush();loadGong();
  }catch(e){}
  restTimer.iv=setInterval(tickRest,250);
  tickRest();
