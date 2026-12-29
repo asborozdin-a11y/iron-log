@@ -883,6 +883,7 @@ function renderVolChart(){
   var anchor=document.querySelector('#view-train .actions');
   if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(host,anchor.nextSibling); else return;
  }
+ if(lookNew()&&typeof posterWeeks==='function'){posterWeeks();return;}
  var asc=S.sessions.slice().sort(function(a,b){return a.ts-b.ts;});
  var pts=[];
  for(var i=0;i<asc.length;i++){var v=vol(asc[i]);if(v>0)pts.push({t:asc[i].ts,v:v});}
@@ -1365,9 +1366,11 @@ function clearInputs(){
 function journal(){
  renderVolChart();
  var el=document.getElementById('journal');
- if(!S.sessions.length){el.innerHTML='<div class="empty">// журнал пуст — сохрани первую тренировку</div>';return;}
+ if(!S.sessions.length){el.innerHTML='<div class="empty">Журнал пуст — сохрани первую тренировку</div>';return;}
  var list=S.sessions.slice().sort(function(a,b){return b.ts-a.ts;});
- var html='';
+ var html='', pn=lookNew()&&typeof posterSes==='function';
+ /* раскрытые записи остаются раскрытыми после правки и удаления */
+ var opened={};el.querySelectorAll('details.j-s[open]').forEach(function(x){opened[x.dataset.ts]=1;});
  for(var n=0;n<list.length;n++){
   var s=list[n];
   var same=null;
@@ -1404,6 +1407,7 @@ function journal(){
   }
   var c='';
   if(s.cardio)c='<li><span class="n">Кардио</span><span class="w">'+esc(s.cardio.done?(s.cardio.min!==''?s.cardio.min+' мин':'ДА'):'—')+'</span></li>';
+  if(pn){html+=posterSes(s,v,pv,rows+c,opened[s.ts]);continue;}
   html+='<div class="ses"><div class="sh"><span class="d">'+new Date(s.ts).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+esc(dayLabel(s.dayTitle||''))+'</span>'
    +'<span class="v">ТОННАЖ '+v.toLocaleString('ru-RU')+' кг</span>'+dl+'</div>'
    +'<ul>'+rows+c+'</ul>'

@@ -44,7 +44,7 @@
    <button onclick="save()">Сохранить в журнал</button>
    <button class="ghost" onclick="clearInputs()">Сброс полей</button>
   </div>
-  <details class="secd" id="secJ"><summary class="sec">ЖУРНАЛ // ИСТОРИЯ</summary><div id="journal"></div>
+  <details class="secd" id="secJ"><summary class="sec"><span class="i-o">ЖУРНАЛ // ИСТОРИЯ</span><span class="i-n">Журнал</span></summary><div id="journal"></div>
    <div class="actions">
     <button class="ghost" onclick="exportJ()">Экспорт JSON</button>
     <label class="ghost" style="cursor:pointer">Импорт JSON<input type="file" id="fileIn" accept=".json" hidden></label>
@@ -54,7 +54,7 @@
  </section>
 
  <section id="view-measure" class="view">
-  <h2 class="sec">Замеры <span>//</span> тело</h2>
+  <h2 class="sec i-o">Замеры <span>//</span> тело</h2>
   <div id="measChart"></div>
   <form id="measForm" onsubmit="return saveMeasure()">
    <div class="mdaterow"><label for="m-date">Дата замера</label><input type="date" id="m-date"></div>
@@ -73,9 +73,9 @@
    </div>
    <div class="rc-note" id="rc-note"></div>
   </div>
-  <h2 class="sec">Динамика <span>//</span> графики</h2>
+  <h2 class="sec"><span class="i-o">Динамика <span>//</span> графики</span><span class="i-n">Динамика</span></h2>
   <div id="measHist"></div>
-  <h2 class="sec">Последние <span>//</span> замеры</h2>
+  <h2 class="sec"><span class="i-o">Последние <span>//</span> замеры</span><span class="i-n">Последние замеры</span></h2>
   <div id="measLast"></div>
   <details class="secd" id="secMH"><summary class="sec">ЕЩЁ ЗАМЕРЫ</summary>
    <div id="measList"></div>
@@ -84,19 +84,20 @@
  </section>
 
  <section id="view-food" class="view">
-  <h2 class="sec">Питание <span>//</span> топливо</h2>
+  <div id="foodTop"></div>
+  <h2 class="sec i-o">Питание <span>//</span> топливо</h2>
   <div id="macros"></div>
-  <h2 class="sec">Меню <span>//</span> приёмы</h2>
+  <h2 class="sec"><span class="i-o">Меню <span>//</span> приёмы</span><span class="i-n">Меню</span></h2>
   <div id="meals"></div>
-  <details class="secd"><summary class="sec">ЗАЧЕМ БАНАН ОБЯЗАТЕЛЕН</summary>
+  <details class="secd"><summary class="sec"><span class="i-o">ЗАЧЕМ БАНАН ОБЯЗАТЕЛЕН</span><span class="i-n">Зачем банан обязателен</span></summary>
    <div class="note">Быстрые углеводы после силовой: гликоген, инсулин, восстановление. Без них — катаболизм и кортизол. Это не опция, это часть программы.</div>
   </details>
  </section>
 
  <section id="view-profile" class="view">
-  <h2 class="sec">Профили <span>//</span> операторы</h2>
+  <h2 class="sec i-o">Профили <span>//</span> операторы</h2>
   <div id="profileBody"></div>
-  <details class="secd"><summary class="sec">CLOUD // GITHUB SYNC</summary>
+  <details class="secd"><summary class="sec"><span class="i-o">CLOUD // GITHUB SYNC</span><span class="i-n">Облако GitHub</span></summary>
    <label>Токен (fine-grained PAT)</label>
    <input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_...">
    <label>Владелец</label>
@@ -111,7 +112,7 @@
    <div id="gh-status" class="note"></div>
    <div class="actions"><button class="ghost" onclick="purgePublic()">Удалить старые публичные CSV</button></div>
   </details>
-  <details class="secd"><summary class="sec">НАПОМИНАНИЯ</summary>
+  <details class="secd"><summary class="sec"><span class="i-o">НАПОМИНАНИЯ</span><span class="i-n">Напоминания</span></summary>
    <div id="rem-status" class="note"></div>
    <div class="actions">
     <button onclick="openRem()">Настроить напоминание</button>
@@ -162,6 +163,7 @@
 <script src="app.js"></script>
 <script src="train.js"></script>
 <script src="poster-train.js"></script>
+<script src="poster-more.js"></script>
 <script src="measure.js"></script>
 <script src="food.js"></script>
 </body>

@@ -204,3 +204,147 @@ body[data-look="new"] #view-train>.actions{justify-content:stretch}
 .x-all{white-space:nowrap}
 body[data-look="new"] #workout .swapof s{color:var(--p-mu)}
 @media(max-height:640px){.x-x{padding-top:calc(var(--safe-t) + 12px);padding-bottom:12px}#px-title{margin-top:10px;max-height:80px}.x-s{margin-top:6px!important}.x-cs{margin-top:8px}.x-c{min-height:44px}.x-in{margin-top:8px}.x-n input{height:52px;font-size:60px}.x-n>div{margin-top:4px}.x-n button{min-height:44px}.x-x .p-go{min-height:52px;margin-top:10px}.x-clock{font-size:110px}}
+
+/* ==== остальные экраны ==== старые компоненты получают цвета и шрифт нового вида через те же переменные */
+body[data-look="new"]{--bg:var(--p-bg);--card:var(--p-tl);--card2:var(--p-tl);--line:var(--p-ln);--line-2:var(--p-ln);--line-soft:var(--p-ln);--line-soft2:var(--p-ln);--dash:var(--p-ln);
+ --txt:var(--p-tx);--txt-bright:var(--p-tx);--alt-text:var(--p-tx);--lab-num:var(--p-tx);--note:var(--p-mu);--fnote-text:var(--p-mu);--mut:var(--p-mu);--mut2:var(--p-mu);--mut3:var(--p-mu);
+ --red:var(--p-ac);--amber:var(--p-tx);--cyan:var(--p-tx);--green:var(--p-ac);--field-bg:var(--p-bg);--field-line:var(--p-mu);--ph:var(--p-mu);--nav-bg:var(--p-bg);--boot-bg:var(--p-bg);
+ --btn-1:var(--p-bk);--btn-2:var(--p-bk);--ghost-1:var(--p-tl);--ghost-2:var(--p-tl);--red-bg:transparent;--red-bg2:transparent;--red-line-strong:var(--p-mu);
+ --red-glow:transparent;--red-glow-soft:transparent;--cyan-glow:transparent;--cyan-glow-soft:transparent;--amber-glow:transparent;--glow-top:transparent;
+ --font-display:var(--p-sn);--font-data:var(--p-sn);font-family:var(--p-sn)}
+body[data-look="new"] :is(button,label,summary,h2,h3,h4,p,li,small,b,input,select,.ob-title,.ob-sub,.ob-lab,.ob-note,.ob-div,.sh,.meta,.ver,.empty):not(.p-h,.p-h *){letter-spacing:0;text-transform:none}
+h2.sec>.i-o,summary.sec>.i-o{color:inherit!important}
+body[data-look="new"] .sec>.i-n{display:inline;color:inherit}
+body[data-look="new"]:is([data-view="measure"],[data-view="food"],[data-view="profile"]){background:var(--p-bg);padding:0;padding-bottom:calc(var(--nav-h,64px) + 12px)}
+body[data-look="new"]:is([data-view="measure"],[data-view="food"],[data-view="profile"]) #main{max-width:560px;padding:0;margin:0 auto}
+body[data-look="new"] :is(#view-measure,#view-food,#view-profile){padding:0}
+body[data-look="new"] :is(#view-measure,#view-food,#view-profile)>:not(#measChart,#foodTop,#profileBody){margin-left:12px;margin-right:12px}
+body[data-look="new"] h2.sec{margin-top:24px;margin-bottom:10px;padding:0 4px;border:0;font:700 17px/1.3 var(--p-sn)}
+body[data-look="new"] h2.sec.i-o{display:none}
+body[data-look="new"] .empty{padding:16px;border-radius:22px;background:var(--p-tl);color:var(--p-mu);font-size:14px}
+/* раскрывающиеся блоки */
+body[data-look="new"] .secd{margin-top:10px;padding:0 16px;border-radius:22px;background:var(--p-tl)}
+body[data-look="new"] .secd[open]{padding-bottom:16px}
+body[data-look="new"] .secd summary.sec{min-height:56px;margin:0;padding:0;border:0;background:none;color:var(--p-tx);font:700 16px/1.3 var(--p-sn)}
+body[data-look="new"] .secd summary.sec::after,.j-s summary::after{content:'';flex:0 0 auto;width:9px;height:9px;margin:0 3px 4px 10px;border:solid var(--p-mu);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
+body[data-look="new"] .secd[open] summary.sec::after,.j-s[open] summary::after{transform:translateY(3px) rotate(-135deg)}
+body[data-look="new"] .secd label{font:500 14px/1.4 var(--p-sn);color:var(--p-mu)}
+body[data-look="new"] .note{font-size:15px;line-height:1.5;color:var(--p-tx)}
+body[data-look="new"] #rem-status:empty,body[data-look="new"] #gh-status:empty{display:none}
+/* кнопки и поля */
+body[data-look="new"] :is(.actions,.mact) button,body[data-look="new"] .rc-main,body[data-look="new"] .edbar button{min-height:52px;padding:8px 18px;border:0;border-radius:26px;background:var(--p-tx);box-shadow:none;color:var(--p-bg);font:700 16px/1.2 var(--p-sn)}
+body[data-look="new"] :is(.actions,.mact,.edbar) button.ghost,body[data-look="new"] .rc-main{border:1px solid var(--p-mu);background:none;color:var(--p-tx)}
+body[data-look="new"] .secd .actions{display:grid;gap:8px;margin:14px 0 0}
+body[data-look="new"] label.ghost{display:flex;align-items:center;justify-content:center;min-height:52px;margin:0;border:1px solid var(--p-mu);border-radius:26px;background:none;color:var(--p-tx);font:700 16px/1.2 var(--p-sn)}
+body[data-look="new"] :is(.secd input,.modal input,.modal select,#m-date,.setl select,.ob-in,.pin-in){min-height:50px;border:1px solid var(--p-mu);border-radius:14px;background-color:var(--p-bg);color:var(--p-tx);font-family:var(--p-sn);font-size:16px}
+/* замеры */
+#m-big,#f-big,#pr-big{margin-top:6px;font-size:150px}
+#m-big+.p-s,#pr-big+.p-s{font-variant-numeric:tabular-nums}
+body[data-look="new"] #measForm{display:none;margin-top:12px;scroll-margin-top:12px}
+body[data-look="new"] #view-measure.m-open #measForm{display:block}
+body[data-look="new"] .mdaterow{padding:0 4px}
+body[data-look="new"] .mdaterow label{font:500 15px/1.3 var(--p-sn)}
+body[data-look="new"] #m-metrics{gap:8px}
+body[data-look="new"] .mcell{padding:12px 16px 8px;border:1.500px solid transparent;border-radius:22px;background:var(--p-tl)}
+body[data-look="new"] .mcell:focus-within{border-color:var(--p-tx);background:var(--p-tl)}
+body[data-look="new"] .mcell label{font:500 14px/1.4 var(--p-sn);color:var(--p-mu)}
+body[data-look="new"] .mcell .mdir{display:none}
+body[data-look="new"] .mcell input,body[data-look="new"] .mcell input:focus{min-height:48px;background:none;font:900 40px/1 var(--p-xc);color:var(--p-tx)}
+body[data-look="new"] .mcell.hero input{font-size:56px;min-height:60px}
+body[data-look="new"] .mcell input::placeholder{color:var(--p-of);font-weight:900}
+body[data-look="new"] .mdelta{font:600 13px/1.4 var(--p-sn);color:var(--p-mu)}body[data-look="new"] .mdelta.good{color:var(--p-tx)}
+body[data-look="new"] #measForm .actions{margin:10px 0 0}
+body[data-look="new"] #measHist{gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#measHist .p-t{min-width:0;padding:14px 16px}#measHist .m-w,#measHist .m-e{grid-column:1/-1}
+#measHist .m-e{margin:0;padding:0 4px}
+#measHist .p-f{gap:6px}#measHist .p-d{font-size:14px}
+.m-ln{display:block;width:100%;height:auto;margin-top:10px;overflow:visible}
+.m-ln path{fill:none;stroke:var(--p-ac);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}.m-ln circle{fill:var(--p-ac)}
+#measHist .p-t:not(.m-w) .m-ln path{stroke-width:7}#measHist .p-t:not(.m-w) .m-ln circle{r:10px}
+body[data-look="new"] .ses{margin:0 0 10px;padding:14px 16px;border:0;border-radius:22px;background:var(--p-tl)}
+body[data-look="new"] .ses .sh{align-items:center;font-size:15px}
+body[data-look="new"] .ses li{padding:8px 0;border-top:1px solid var(--p-ln);font-size:15px}
+body[data-look="new"] .ses li .w{font-size:15px;font-weight:700;color:var(--p-tx)}
+body[data-look="new"] .ses .delbtn{min-width:44px;min-height:44px;margin:-12px -12px -12px auto;padding:0;font-size:16px;color:var(--p-mu)}
+body[data-look="new"] .remcard{margin-top:10px;margin-bottom:0;padding:16px;border:0;border-radius:22px}
+body[data-look="new"] :is(#rc-status,.rc-note){font-size:14px}
+body[data-look="new"] .rc-links button{min-height:44px;font-size:14px;color:var(--p-tx)}
+body[data-look="new"] #view-measure{display:none}body[data-look="new"] #view-measure.on{display:flex;flex-direction:column}
+body[data-look="new"] #view-measure>#remcard{order:9}
+/* питание */
+.f-m{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px;margin:18px 0 4px;padding-top:14px;border-top:1px solid currentColor}
+.f-m dt{font-size:14px;font-weight:500}.f-m dd{margin:4px 0 0;font-size:44px;white-space:nowrap}
+body[data-look="new"] #macros{display:none}
+body[data-look="new"] .food-intro{padding:0 4px;font-size:15px;color:var(--p-mu)}
+body[data-look="new"] .meal-head{margin:20px 4px 10px;font:700 17px/1.3 var(--p-sn);color:var(--p-tx)}
+body[data-look="new"] .meal{margin:0 0 10px;padding:14px 16px 6px;border:0;border-radius:22px}
+body[data-look="new"] .meal h3{margin:0 0 4px;font:700 16px/1.3 var(--p-sn)}
+body[data-look="new"] .meal h3 .kb{font-size:14px}
+body[data-look="new"] .meal li{padding:10px 0;border-bottom:1px solid var(--p-ln);font:500 15px/1.4 var(--p-sn)}
+body[data-look="new"] .meal li:last-child{border-bottom:0}
+body[data-look="new"] .meal li .w{font-weight:700;color:var(--p-tx)}
+body[data-look="new"] .meal-total{margin:0 0 10px;padding:16px;border:0;border-radius:22px;background:var(--p-tl);font-size:15px}
+body[data-look="new"] .meal-total b{font-size:15px;font-weight:700}
+/* профиль */
+body[data-look="new"] .setl{margin:0;padding-top:6px;padding-bottom:6px}
+body[data-look="new"] .setl:has(select){padding:16px}
+body[data-look="new"] .setf{font-size:14px}.setl:has(select)>.setf:first-child{margin-top:0}
+body[data-look="new"] .setl .setrow{min-height:56px;font-size:16px}
+body[data-look="new"] .setl .setrow:first-child{border-top:0}
+body[data-look="new"] .setth{margin:0}
+body[data-look="new"] .ob-th{flex:1;width:auto;min-height:52px;border:3px solid transparent;border-radius:16px;box-shadow:none}
+body[data-look="new"] .ob-th.on{border-color:var(--p-tx);box-shadow:none}
+.r-add{width:100%;border-color:var(--p-mu);color:var(--p-tx);font-size:16px}
+body[data-look="new"] .ver{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;padding:0 4px;font-size:14px;color:var(--p-mu)}
+body[data-look="new"] .ver .x-l{margin:0}
+/* журнал */
+.j-s{padding:0 16px;margin-bottom:8px}
+.j-s summary{display:flex;align-items:center;gap:10px;min-height:66px;padding:10px 0;list-style:none;cursor:pointer}
+.j-s summary::-webkit-details-marker{display:none}
+.j-s summary>span{min-width:0}.j-s summary>span:first-child{flex:1}
+.j-s summary b,.j-s summary small{display:block}.j-s summary b{font-size:16px;font-weight:700;line-height:1.3}.j-s summary small{font-size:13px;color:var(--p-mu)}
+.j-s .j-v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.j-s summary::after{margin-left:2px}
+.j-s ul{list-style:none;margin:0;padding:0}
+.j-s li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--p-ln);font-size:15px;line-height:1.4}
+.j-s li .n{min-width:0;overflow-wrap:anywhere}.j-s li .w{flex:0 1 auto;min-width:36%;text-align:right;font-weight:700}.j-s li i{font-style:normal}.j-s li .w i{white-space:nowrap}
+.j-s li.cmt{display:block;color:var(--p-mu)}
+.j-s .mtag{border-color:var(--p-mu);color:var(--p-mu)}
+.j-s .sact{padding:4px 0 16px}
+body[data-look="new"] .sact button{border:1px solid var(--p-mu);border-radius:24px;font:700 14px/1 var(--p-sn);padding:0 4px;color:var(--p-tx)}
+body[data-look="new"] #secJ{padding:0;background:none}
+body[data-look="new"] #secJ>summary.sec{padding:0 4px}
+body[data-look="new"] #volchart .p-t{margin:0}
+/* сообщения, вопросы, окна */
+body[data-look="new"] #toast{border:0;border-radius:22px;background:var(--p-tx);color:var(--p-bg);padding:8px 16px;box-shadow:0 8px 28px rgba(0,0,0,.35);font-weight:600}
+body[data-look="new"] #toast :is(small,button,.t-close){color:inherit}
+body[data-look="new"] #toast svg{stroke:currentColor}
+body[data-look="new"] #toast:is(.t-pr,.t-err){background:var(--p-bk);color:var(--p-on)}
+body[data-look="new"] #toast button:focus-visible{outline-color:currentColor}
+body[data-look="new"] :is(.askbox,.mbox){padding:22px 20px 20px;border:0;border-radius:28px;background:var(--p-tl);box-shadow:none}
+body[data-look="new"] :is(.askbox,.mbox) h3{font:700 20px/1.25 var(--p-sn)}
+body[data-look="new"] .askbtn button{min-height:52px;border:1px solid var(--p-mu);border-radius:26px;font:700 16px/1.2 var(--p-sn)}
+body[data-look="new"] #ask-ok{border-color:var(--p-tx);background:var(--p-tx);color:var(--p-bg)}
+body[data-look="new"] #ask-ok.danger{border-color:var(--p-bk);background:var(--p-bk);color:var(--p-on)}
+body[data-look="new"] .mact{display:grid;gap:8px}
+body[data-look="new"] #update-banner{width:calc(100% - 24px);max-width:440px;justify-content:space-between;border:0;border-radius:22px;background:var(--p-tx);padding:8px 8px 8px 18px;bottom:calc(var(--nav-h,64px) + 12px + var(--safe-b));z-index:140}
+body[data-look="new"] #update-banner span{font:600 15px/1.35 var(--p-sn);color:var(--p-bg)}
+body[data-look="new"] #update-banner button{min-height:44px;padding:0 18px;border:0;border-radius:22px;background:var(--p-bk);color:var(--p-on);font:700 15px/1 var(--p-sn)}
+/* правка тренировки */
+body[data-look="new"] .edex{padding:16px;border:0;border-radius:22px}
+body[data-look="new"] .edf{border-radius:14px}
+body[data-look="new"] .edcl textarea{border-radius:14px}
+body[data-look="new"] .edadd{min-height:48px;border:1px solid var(--p-mu);border-radius:24px;color:var(--p-tx);font-weight:700}
+body[data-look="new"] .edbar{border:0}
+/* вход и создание профиля */
+body[data-look="new"] .ob-title{font:900 64px/.9 var(--p-xc);text-transform:uppercase}
+body[data-look="new"] .ob-title span{text-shadow:none}
+body[data-look="new"] :is(.ob-sub,.ob-lab,.ob-note,.ob-div,.ob-p small,.ob-preset small){font-size:14px}
+body[data-look="new"] :is(.ob-p,.ob-preset){border:0;border-radius:22px;background:var(--p-tl);box-shadow:none;color:var(--p-tx)}
+body[data-look="new"] .ob-p b,body[data-look="new"] .ob-preset b{font-size:17px}
+body[data-look="new"] .ob-pk{border-radius:22px;font:700 14px/1.2 var(--p-sn);padding:8px 14px;color:var(--p-tx)}
+body[data-look="new"] .ob-pk.on{background:var(--p-bk);color:var(--p-on);border-color:var(--p-bk);box-shadow:none}
+body[data-look="new"] :is(summary,.x-o,.setrow,.ob-th,.secd button,select,.p-t button):focus-visible{outline:3px solid var(--p-tx);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.secd summary.sec::after,.j-s summary::after{transition:none!important}}
+body[data-look="new"] .mact{justify-content:stretch}
+body[data-look="new"] .mcell input::placeholder{color:var(--p-mu)}

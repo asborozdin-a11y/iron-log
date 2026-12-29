@@ -1,5 +1,5 @@
-const C='ironlog-v105';
-const FILES=['./','./index.html','./style.css','./data.js','./app.js','./train.js','./measure.js','./food.js','./manifest.webmanifest','icon.svg','icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png','gong.mp3','./poster.js','./poster.css','./poster-train.js','fonts/sofia-xc-900-cyr.woff2','fonts/sofia-xc-900-lat.woff2','fonts/manrope-cyr.woff2','fonts/manrope-lat.woff2'];
+const C='ironlog-v106';
+const FILES=['./','./index.html','./style.css','./data.js','./app.js','./train.js','./measure.js','./food.js','./manifest.webmanifest','icon.svg','icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png','gong.mp3','./poster.js','./poster.css','./poster-train.js','./poster-more.js','fonts/sofia-xc-900-cyr.woff2','fonts/sofia-xc-900-lat.woff2','fonts/manrope-cyr.woff2','fonts/manrope-lat.woff2'];
 
 self.addEventListener('install',e=>{
  /* cache:'reload' — мимо HTTP-кэша браузера. Иначе GitHub Pages (max-age 10 мин) отдавал старые файлы,

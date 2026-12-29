@@ -19,6 +19,7 @@ function renderMeasure(){
  renderMeasCharts();
  renderMeasList();
  remStatus();
+ if(typeof posterMeasure==='function')posterMeasure();
 }
 function saveMeasure(){
  var date=document.getElementById('m-date').value||todayISO();
@@ -103,7 +104,7 @@ function renderMeasList(){
  var host=document.getElementById('measList'), last=document.getElementById('measLast'), det=document.getElementById('secMH');
  if(!host||!last)return;
  if(!S.measures.length){
-  last.innerHTML='<div class="empty">// замеров пока нет — сделай первый</div>';
+  last.innerHTML='<div class="empty">Замеров пока нет — сделай первый</div>';
   host.innerHTML='';if(det)det.hidden=true;return;
  }
  var list=[...S.measures].sort(function(a,b){return byMeas(b,a);});
@@ -121,5 +122,5 @@ function renderMeasList(){
  last.innerHTML=list.slice(0,3).map(card).join('');
  var older=list.slice(3);
  host.innerHTML=older.map(card).join('');
- if(det){det.hidden=!older.length;var sm=det.querySelector('summary');if(sm)sm.textContent='ЕЩЁ ЗАМЕРЫ ('+older.length+')';}
+ if(det){det.hidden=!older.length;var sm=det.querySelector('summary');if(sm)sm.textContent=(lookNew()?'Ещё замеры (':'ЕЩЁ ЗАМЕРЫ (')+older.length+')';}
 }

@@ -1,5 +1,6 @@
 /* IRON WORLD · ПИТАНИЕ v63: КБЖУ-плитки и приёмы из data.js */
 function renderFood(){
+ if(typeof posterFood==='function')posterFood();
  var mh=document.getElementById('macros');
  if(mh){
   mh.innerHTML='<div class="macro-grid">'+MACROS.map(function(m){

@@ -772,7 +772,8 @@ function setBt(k,t,v,fn){return '<button type="button" class="setrow" data-k="'+
 function renderProfile(){
  const el=document.getElementById('profileBody'); if(!el)return;
  const fk=document.activeElement&&el.contains(document.activeElement)?document.activeElement.dataset.k:'';
- el.innerHTML=PERSONAS.map(p=>`
+ if(lookNew()&&typeof posterProfileHTML==='function')el.innerHTML=posterProfileHTML();
+ else el.innerHTML=PERSONAS.map(p=>`
   <div class="ses">
    <div class="sh"><span class="d">${esc(p.name)}</span>${p.id===ME.id?'<span class="dl up">АКТИВНЫЙ</span>':'<span class="dl eq">НЕАКТИВНЫЙ</span>'}</div>
    <ul><li><span class="n">Записей в журнале</span><span class="w">${countFor(p)}</span></li></ul>
@@ -795,7 +796,7 @@ function renderProfile(){
   </div>`).join('')+
   `<div class="actions"><button class="ghost" onclick="onboardCreate(false)">+ Добавить профиль</button></div>
    <div class="ver"><span id="appver">версия: …</span><button class="ob-pk" onclick="forceUpdate()">обновить приложение</button></div>`;
- showVersion();
+ showVersion();if(typeof fitMore==='function')fitMore();
  if(fk){const f=el.querySelector('[data-k="'+fk+'"]');if(f)f.focus({preventScroll:true});}
 }
 function setPack(k){
@@ -1460,7 +1461,7 @@ function snoozeRem(){
  if(S.reminder){S.reminder.snooze=Date.now()+3600*1000;S.reminder.lastFire=0;saveS()}
  toast('Напомню через час','ok');
 }
-function goMeasure(){
+function goMeasure(){if(typeof pmWant!=='undefined')pmWant=true;
  document.getElementById('remAlert').classList.remove('on');
  if(remAlertTrap){try{remAlertTrap();}catch(e){} remAlertTrap=null;}
  if(S.reminder&&S.reminder.repeat==='none'){S.reminder.enabled=false;saveS();remStatus()}
